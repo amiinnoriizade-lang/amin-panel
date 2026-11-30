@@ -117,7 +117,35 @@ async function refreshWorldMap(){
  for(const node of rows||[]){const p=point(node.latitude,node.longitude);addPin(p.x,p.y,(node.name||"Node")+" · "+(node.city||node.country||node.address),"node");if(origin){const path=document.createElementNS(svgNS,"path");path.setAttribute("d","M "+origin.x+" "+origin.y+" Q "+((origin.x+p.x)/2)+" "+(Math.min(origin.y,p.y)-35)+" "+p.x+" "+p.y);path.setAttribute("class","map-route-live");routes.append(path)}}
  }catch(e){worldMapUpdated=0}
 }
-async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR")}
+function renderRecentConnections(){
+ const target=$("recent-connections"),counter=$("online-count");
+ if(!target)return;
+ const rows=Array.isArray(clients)?clients.slice():[];
+ const online=rows.filter(x=>x.online===true);
+ if(counter)counter.textContent=online.length.toLocaleString("fa-IR");
+ rows.sort((a,b)=>{
+  const ao=a.online===true?1:0,bo=b.online===true?1:0;
+  if(ao!==bo)return bo-ao;
+  return Number(b.lastOnline||0)-Number(a.lastOnline||0);
+ });
+ target.replaceChildren();
+ const shown=rows.slice(0,6);
+ if(!shown.length){const empty=document.createElement("div");empty.className="recent-empty";empty.textContent=clientError?"دریافت اتصال‌ها از موتور ناموفق بود":"هنوز کاربری در موتور VPN ثبت نشده است";target.append(empty);return}
+ for(const client of shown){
+  const item=document.createElement("article");item.className="recent-client";
+  const mark=document.createElement("span");mark.className="recent-status"+(client.online===true?" is-online":"");mark.textContent=client.online===true?"●":"○";
+  const meta=document.createElement("div");meta.className="recent-meta";
+  const name=document.createElement("b");name.textContent=client.email||client.username||"کاربر بدون نام";
+  const detail=document.createElement("small");detail.textContent=(client.inboundName||"Inbound")+" · "+String(client.protocol||"").toUpperCase()+" · :"+(client.inboundPort||"—");
+  meta.append(name,detail);
+  const key=String(client.inboundId)+":"+String(client.identity),speed=liveSpeeds.get(key)||{};
+  const rates=document.createElement("div");rates.className="recent-rates";
+  const down=document.createElement("span");down.className="download";down.textContent="↓ "+formatRate(speed.down);
+  const up=document.createElement("span");up.className="upload";up.textContent="↑ "+formatRate(speed.up);
+  rates.append(down,up);item.append(mark,meta,rates);target.append(item);
+ }
+}
+async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR");renderRecentConnections()}
 function startLiveRefresh(){
  if(pollTimer!==null)return;
  pollTimer=setInterval(async()=>{
