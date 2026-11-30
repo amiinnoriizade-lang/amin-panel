@@ -343,7 +343,11 @@ function openClientEditor({inboundId,protocol,identity,raw,email}){
 function editEngineClient(x){openClientEditor(x)}
 function connectionConfig(x){
  const inbound=inbounds.find(v=>Number(v.id)===Number(x.inboundId));if(!inbound)return "";
- const host=systemMetrics?.location?.publicIP||"";if(!host)return "";
+ const pageHost=String(window.location.hostname||"").trim();
+ const metricHost=String(systemMetrics?.location?.publicIP||systemMetrics?.location?.publicIp||systemMetrics?.location?.ip||"").trim();
+ const isLoopback=h=>!h||h==="localhost"||h==="0.0.0.0"||h==="::1"||h==="127.0.0.1";
+ const host=!isLoopback(pageHost)?pageHost:(!isLoopback(metricHost)?metricHost:"");
+ if(!host)return "";
  const port=Number(inbound.port),protocol=String(x.protocol||"").toLowerCase(),email=String(x.email||x.username||"user");
  const stream=parseEngineJSON(inbound.streamSettings,{}),network=stream.network||"tcp",security=stream.security||"none";
  const params=new URLSearchParams();params.set("type",network);
@@ -383,7 +387,7 @@ function renderEngineClients(){
   const lastSeen=Number(x.lastOnline)>0?new Date(Number(x.lastOnline)*1000).toLocaleString("fa-IR"):"—";
   [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":x.online===true?"آنلاین":x.online===false?"آفلاین":"نامشخص",lastSeen,(()=>{const s=liveSpeeds.get(String(x.inboundId)+":"+String(x.identity));return s?"↑ "+formatRate(s.up)+"  ↓ "+formatRate(s.down):"در حال نمونه‌گیری"})(),(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
   const td=document.createElement("td"),share=document.createElement("button"),edit=document.createElement("button"),del=document.createElement("button");
-  share.textContent="کد اتصال";share.addEventListener("click",async()=>{const cfg=connectionConfig(x);if(!cfg){alert("برای ساخت لینک، IP عمومی سرور را در تنظیمات نصب وارد کنید یا این پروتکل هنوز لینک استاندارد خودکار ندارد.");return}try{await navigator.clipboard.writeText(cfg);alert("لینک اتصال کپی شد.\\n"+cfg)}catch{alert("امکان کپی خودکار نیست؛ لینک اتصال:\\n"+cfg)}});
+  share.textContent="کد اتصال";share.addEventListener("click",async()=>{const cfg=connectionConfig(x);if(!cfg){alert("ساخت لینک برای این کاربر ممکن نیست؛ آدرس پنل یا اطلاعات اینباند/شناسه اتصال معتبر نیست، یا پروتکل هنوز پشتیبانی نشده است.");return}try{await navigator.clipboard.writeText(cfg);alert("لینک اتصال کپی شد.\\n"+cfg)}catch{alert("امکان کپی خودکار نیست؛ لینک اتصال:\\n"+cfg)}});
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>editEngineClient(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("کاربر "+(x.email||x.identity)+" از اینباند حذف شود؟"))return;try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
   td.append(share,edit,del);tr.append(td);b.append(tr);
