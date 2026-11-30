@@ -40,9 +40,24 @@ async function updateSystemMetrics(){
   $("disk-detail").textContent=fmtBytes(disk.usedBytes)+" مصرف از "+fmtBytes(disk.totalBytes);
   setMeter("cpu-value",m.cpu?.percent);setMeter("ram-value",ram.percent);setMeter("disk-value",disk.percent);
   $("os-value").textContent=m.os||"—";$("kernel-value").textContent=m.kernel||"—";$("uptime-value").textContent=fmtUptime(m.uptimeSeconds);$("cores-value").textContent=String(m.cores||"—");
-  const city=loc.city||"",country=loc.country||"";
+  const city=loc.city||"",country=loc.country||"",code=String(loc.countryCode||"").toLowerCase();
+  const flag=loc.flag||"🏳️";
   $("server-location").textContent=city||country||"موقعیت تنظیم نشده";
-  $("server-country").textContent=(loc.flag?loc.flag+" ":"")+(country||"موقعیت جغرافیایی در تنظیمات سرور مشخص نشده");
+  $("server-country").textContent=country||"موقعیت جغرافیایی در تنظیمات سرور مشخص نشده";
+  const flagEl=$("server-flag");if(flagEl)flagEl.textContent=flag;
+  const landmark={
+   nl:["https://images.unsplash.com/photo-1512470876302-972faa2aa9a4?auto=format&fit=crop&w=900&q=85","کانال‌های آمستردام · هلند"],
+   de:["https://images.unsplash.com/photo-156096	b?auto=format&fit=crop&w=900&q=85","دروازه براندنبورگ · آلمان"],
+   fr:["https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?auto=format&fit=crop&w=900&q=85","برج ایفل · فرانسه"],
+   us:["https://images.unsplash.com/photo-149 US?auto=format&fit=crop&w=900&q=85","نیویورک · ایالات متحده"],
+   gb:["https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=900&q=85","لندن · بریتانیا"],
+   tr:["https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=900&q=85","استانبول · ترکیه"],
+   jp:["https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=900&q=85","کیوتو · ژاپن"],
+   sg:["https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=900&q=85","مارینا بی · سنگاپور"]
+  };
+  const place=landmark[code],photo=$("country-landmark"),caption=$("country-photo-caption");
+  if(place&&photo){photo.src=place[0];if(caption)caption.textContent=place[1];}
+  else if(caption)caption.textContent=country?("تصویر شاخص · "+country):"موقعیت کشور تنظیم نشده";
   $("geo-city").textContent="شهر: "+(city||"تنظیم نشده");
   $("geo-country").textContent="کشور: "+(country||"تنظیم نشده");
   $("geo-flag").textContent="پرچم: "+(loc.flag||"—");
