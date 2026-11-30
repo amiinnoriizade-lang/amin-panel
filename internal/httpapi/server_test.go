@@ -42,3 +42,16 @@ func TestClientIdentityUsesPasswordForUserPasswordProtocols(t *testing.T) {
 	got:=clientIdentity("l2tp",map[string]any{"id":"alice","password":"secret"})
 	if got!="secret" { t.Fatalf("identity=%q, want password",got) }
 }
+
+func TestEngineProtocolAllowlistIncludesXrayAndVPNProtocols(t *testing.T) {
+	for _, protocol := range []string{
+		"pptp", "l2tp", "l2tp-raw", "openvpn", "openconnect", "sstp", "ikev2",
+		"wireguard", "wg-c", "amneziawg", "awg", "gre", "mtproto", "ssh",
+		"vless", "vmess", "trojan", "shadowsocks", "anytls", "tuic", "naive",
+		"hysteria", "hysteria2",
+	} {
+		if !validProtocol(protocol) {
+			t.Errorf("validProtocol(%q) = false", protocol)
+		}
+	}
+}
