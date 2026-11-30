@@ -4,8 +4,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net"
 	"testing"
 )
+
+func TestAgentAddressPolicy(t *testing.T) {
+	for _, tc := range []struct{name, ip string; tls, want bool}{
+		{"loopback HTTP","127.0.0.1",false,true},
+		{"private HTTP","10.0.0.8",false,true},
+		{"public HTTP","45.39.33.48",false,false},
+		{"public HTTPS","45.39.33.48",true,true},
+		{"invalid address","not-an-ip",true,false},
+	} {
+		t.Run(tc.name,func(t *testing.T){
+			if got:=agentAddressAllowed(net.ParseIP(tc.ip),tc.tls);got!=tc.want{t.Fatalf("agentAddressAllowed(%q,%v)=%v want %v",tc.ip,tc.tls,got,tc.want)}
+		})
+	}
+}
 
 func TestHealth(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
