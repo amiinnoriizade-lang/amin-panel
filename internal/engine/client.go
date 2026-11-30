@@ -34,7 +34,7 @@ func FromEnv() (*Client,error) {
 	if u.Scheme!="http"&&u.Scheme!="https" { return nil,fmt.Errorf("engine URL must use http or https") }
 	if u.Scheme=="http"&&!isLoopbackHost(u.Hostname()) { return nil,fmt.Errorf("plain HTTP engine connections must use loopback") }
 	jar,_:=cookiejar.New(nil)
-	return &Client{base:u,username:user,password:pass,http:&http.Client{Jar:jar,Timeout:15*time.Second}},nil
+	return &Client{base:u,username:user,password:pass,http:&http.Client{Jar:jar,Timeout:15*time.Second,CheckRedirect:func(_ *http.Request,_ []*http.Request)error{return http.ErrUseLastResponse}}},nil
 }
 func isLoopbackHost(host string)bool{if host=="localhost"{return true};ip:=netParseIP(host);return ip!=nil&&ip.IsLoopback()}
 func netParseIP(s string) net.IP { return net.ParseIP(s) }
