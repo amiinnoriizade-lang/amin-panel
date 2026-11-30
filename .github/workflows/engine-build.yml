@@ -53,7 +53,9 @@ jobs:
         run: |
           test -f engine/amin-vpn-engine/go.mod
           test -f engine/amin-vpn-engine/LICENSE
-          git -C engine/amin-vpn-engine rev-parse HEAD
+          ENGINE_SHA="$(git -C engine/amin-vpn-engine rev-parse HEAD)"
+          echo "Pinned AminUI engine source: $ENGINE_SHA"
+          test "$ENGINE_SHA" = "de0919d5716198b28268e2c82fee3d8b85db0040"
       - name: Build embedded VPN daemons and Xray core
         working-directory: engine/amin-vpn-engine
         run: bash ./build.sh --geo-lean --skip-submodules
