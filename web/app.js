@@ -47,9 +47,9 @@ async function updateSystemMetrics(){
   const flagEl=$("server-flag");if(flagEl)flagEl.textContent=flag;
   const landmark={
    nl:["https://images.unsplash.com/photo-1512470876302-972faa2aa9a4?auto=format&fit=crop&w=900&q=85","کانال‌های آمستردام · هلند"],
-   de:["https://images.unsplash.com/photo-156096	b?auto=format&fit=crop&w=900&q=85","دروازه براندنبورگ · آلمان"],
+   de:["https://images.unsplash.com/photo-1560969184-10fe8719e047?auto=format&fit=crop&w=900&q=85","دروازه براندنبورگ · آلمان"],
    fr:["https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?auto=format&fit=crop&w=900&q=85","برج ایفل · فرانسه"],
-   us:["https://images.unsplash.com/photo-149 US?auto=format&fit=crop&w=900&q=85","نیویورک · ایالات متحده"],
+   us:["https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?auto=format&fit=crop&w=900&q=85","نیویورک · ایالات متحده"],
    gb:["https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=900&q=85","لندن · بریتانیا"],
    tr:["https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=900&q=85","استانبول · ترکیه"],
    jp:["https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=900&q=85","کیوتو · ژاپن"],
