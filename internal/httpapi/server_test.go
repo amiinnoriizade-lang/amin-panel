@@ -29,8 +29,9 @@ func TestCapabilitiesDoNotClaimUnimplementedProtocols(t *testing.T) {
 }
 
 func TestFlattenEngineClientsUsesProtocolIdentityAndInbound(t *testing.T) {
-	inbounds:=[]json.RawMessage{json.RawMessage(`{"id":7,"remark":"edge-vless","port":443,"protocol":"vless","settings":"{\\"clients\\":[{\\"id\\":\\"uuid-1\\",\\"email\\":\\"alice\\",\\"enable\\":true}]}"}`)}
-	rows:=flattenEngineClients(inbounds)
+	settings,_:=json.Marshal(map[string]any{"clients":[]any{map[string]any{"id":"uuid-1","email":"alice","enable":true}}})
+	inbound,_:=json.Marshal(map[string]any{"id":7,"remark":"edge-vless","port":443,"protocol":"vless","settings":string(settings)})
+	rows:=flattenEngineClients([]json.RawMessage{inbound})
 	if len(rows)!=1 { t.Fatalf("rows=%#v",rows) }
 	if rows[0]["inboundId"]!=7 || rows[0]["identity"]!="uuid-1" || rows[0]["email"]!="alice" {
 		t.Fatalf("unexpected flattened client: %#v",rows[0])
