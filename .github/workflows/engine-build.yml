@@ -25,6 +25,22 @@ jobs:
           git -C engine/amin-vpn-engine submodule status --recursive
           echo "Submodule metadata:" 
           cat engine/amin-vpn-engine/.gitmodules
+      - name: Fetch engine build sources declared in gitmodules
+        working-directory: engine/amin-vpn-engine
+        run: |
+          mkdir -p third_party
+          if [ ! -f third_party/Xray-core/go.mod ]; then
+            rm -rf third_party/Xray-core
+            git clone --depth 1 --branch main https://github.com/Sir-MmD/Xray-core third_party/Xray-core
+          fi
+          if [ ! -f third_party/telemt/go.mod ]; then
+            rm -rf third_party/telemt
+            git clone --depth 1 --branch main https://github.com/Sir-MmD/telemt third_party/telemt
+          fi
+          test -f third_party/Xray-core/go.mod
+          test -f third_party/telemt/go.mod
+          git -C third_party/Xray-core rev-parse HEAD
+          git -C third_party/telemt rev-parse HEAD
       - name: Verify pinned engine source
         run: |
           test -f engine/amin-vpn-engine/go.mod
