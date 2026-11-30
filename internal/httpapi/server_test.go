@@ -149,3 +149,29 @@ func TestCapabilitiesReportConfiguredEngineWithoutClaimingProtocolAcceptance(t *
 	if body["engineConfigured"]!=true||body["engineBridge"]!=true{t.Fatalf("engine was not reported configured: %#v",body)}
 	if protocols,ok:=body["protocols"].([]any);!ok||len(protocols)!=0{t.Fatalf("unverified protocols were advertised: %#v",body["protocols"])}
 }
+
+
+func TestInboundPatchAPIUsesAuthenticatedEngineBridge(t *testing.T) {
+	engineServer:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path!="/panel/panel/api/inbounds/update/17"{http.NotFound(w,r);return}
+		if err:=r.ParseForm();err!=nil{t.Error(err)}
+		if r.Form.Get("remark")!="updated-from-panel"||r.Form.Get("protocol")!="vless"{t.Errorf("unexpected inbound update form: %#v",r.Form)}
+		_,_=w.Write([]byte(`{"success":true,"obj":{"id":17,"remark":"updated-from-panel"}}`))
+	}))
+	defer engineServer.Close()
+	t.Setenv("AMIN_PANEL_DATA",t.TempDir()+"/panel.json")
+	t.Setenv("AMIN_ENGINE_BASE_URL",engineServer.URL+"/panel")
+	t.Setenv("AMIN_ENGINE_USERNAME","admin")
+	t.Setenv("AMIN_ENGINE_PASSWORD","engine-secret")
+	h:=New()
+	setup:=httptest.NewRequest(http.MethodPost,"/api/v1/auth/setup",strings.NewReader(`{"username":"admin","password":"long-enough-test-password"}`))
+	setupRec:=httptest.NewRecorder();h.ServeHTTP(setupRec,setup)
+	if setupRec.Code!=http.StatusCreated{t.Fatalf("setup status=%d body=%s",setupRec.Code,setupRec.Body.String())}
+	cookie:="amin_session="+setupRec.Result().Cookies()[0].Value
+	body:=`{"name":"updated-from-panel","protocol":"vless","port":8443,"enabled":true,"settings":{"clients":[],"decryption":"none"},"streamSettings":{},"sniffing":{}}`
+	req:=httptest.NewRequest(http.MethodPatch,"/api/v1/engine/inbounds/17",strings.NewReader(body))
+	req.Header.Set("Cookie",cookie);req.Header.Set("X-AMIN-REQUEST","1")
+	rec:=httptest.NewRecorder();h.ServeHTTP(rec,req)
+	if rec.Code!=http.StatusOK||!strings.Contains(rec.Body.String(),"updated-from-panel"){t.Fatalf("patch status=%d body=%s",rec.Code,rec.Body.String())}
+}
