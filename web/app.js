@@ -112,7 +112,8 @@ function render(){
  if(page==="overview")return;
  if(page==="nodes")renderNodes();
  else if(page==="inbounds")renderEngineInbounds();
- else if(page==="clients")renderEngineClients();\n  else if(page==="subscriptions")renderSubscriptions();
+ else if(page==="clients")renderEngineClients();
+ else if(page==="subscriptions")renderSubscriptions();
 }
 function renderNodes(){
  if(activeNode){renderNodeInbounds();return}
