@@ -239,3 +239,18 @@ func TestUpdateInboundUsesAminUIUpdateRouteAndPreservesTypedFields(t *testing.T)
 	if err!=nil{t.Fatal(err)}
 	if !strings.Contains(string(out),"edited-vless"){t.Fatalf("unexpected update response: %s",out)}
 }
+
+
+func TestUpdateInboundRejectsProtocolMigration(t *testing.T) {
+	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path=="/panel/panel/api/inbounds/list"{_,_=w.Write([]byte(`{"success":true,"obj":[{"id":17,"protocol":"vless"}]}`));return}
+		t.Errorf("unexpected engine mutation request: %s",r.URL.Path)
+		http.NotFound(w,r)
+	}))
+	defer s.Close()
+	t.Setenv("AMIN_ENGINE_BASE_URL",s.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
+	_,err=c.UpdateInbound(17,InboundInput{Name:"changed",Protocol:"trojan",Port:443,Settings:json.RawMessage(`{"clients":[]}`)})
+	if err==nil||!strings.Contains(err.Error(),"cannot be changed"){t.Fatalf("expected protocol migration guard, got %v",err)}
+}
