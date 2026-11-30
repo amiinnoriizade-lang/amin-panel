@@ -1,0 +1,23 @@
+[Unit]
+Description=AMIN PANEL bundled VPN engine (AminUI)
+Documentation=https://github.com/amiinnoriizade-lang/amin-panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/amin-panel/engine
+Environment=VPNUI_DB_FOLDER=/var/lib/amin-panel/engine
+Environment=VPNUI_BIN_FOLDER=/var/lib/amin-panel/engine/bin
+Environment=VPNUI_LOG_FOLDER=/var/log/amin-panel/engine
+Environment=VPNUI_LOG_LEVEL=info
+ExecStart=/opt/amin-panel/engine/amin-vpn-engine
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1048576
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
