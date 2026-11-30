@@ -94,6 +94,15 @@ func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
 	if len(strings.TrimSpace(in.Name))<2||in.Port<1||in.Port>65535{return nil,errors.New("invalid inbound name or port")}
 	if !validProtocol(in.Protocol){return nil,errors.New("unsupported protocol")}
 	if len(in.Settings)==0{in.Settings=json.RawMessage("{}")}
+	if in.Protocol=="l2tp-raw"||in.Protocol=="l2tp-ipsec"{
+		var settings map[string]any
+		if len(in.Settings)>0{if err:=json.Unmarshal(in.Settings,&settings);err!=nil{return nil,errors.New("settings must be valid JSON")}}
+		if settings==nil{settings=map[string]any{}}
+		settings["allowRaw"]=in.Protocol=="l2tp-raw"
+		in.Protocol="l2tp"
+		in.Settings,_=json.Marshal(settings)
+	}
+	if in.Protocol=="wireguard"{in.Protocol="wg-c"}
 	if len(in.StreamSettings)==0{in.StreamSettings=json.RawMessage("{}")}
 	if len(in.Sniffing)==0{in.Sniffing=json.RawMessage("{}")}
 	for _,b:=range [][]byte{in.Settings,in.StreamSettings,in.Sniffing}{if !json.Valid(b){return nil,errors.New("settings must be valid JSON")}}
@@ -106,4 +115,4 @@ func (c *Client) DeleteInbound(id int)(json.RawMessage,error){
 	if id<=0{return nil,errors.New("invalid inbound id")}
 	return c.request(http.MethodPost,fmt.Sprintf("/panel/api/inbounds/del/%d",id),url.Values{})
 }
-func validProtocol(p string)bool{switch p{case "l2tp","pptp","openvpn","openconnect","sstp","ikev2","wg-c","awg","gre","mtproto","ssh","vless","vmess","trojan","shadowsocks","anytls","tuic","naive":return true};return false}
+func validProtocol(p string)bool{switch p{case "l2tp","l2tp-raw","l2tp-ipsec","wireguard","pptp","openvpn","openconnect","sstp","ikev2","wg-c","awg","gre","mtproto","ssh","vless","vmess","trojan","shadowsocks","anytls","tuic","naive":return true};return false}
