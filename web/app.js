@@ -465,7 +465,7 @@ function openForm(kind){
     if(transport==="ws")stream.wsSettings={path:obj.wsPath||"/",headers:obj.wsHost?{Host:obj.wsHost}:{}};
     if(transport==="grpc")stream.grpcSettings={serviceName:obj.serviceName||"",multiMode:false};
     if(security==="tls"){if(!obj.serverName||!obj.certificateFile||!obj.keyFile)throw Error("برای TLS دامنه، مسیر Certificate و مسیر Key الزامی است");stream.tlsSettings={serverName:obj.serverName,fingerprint:obj.fingerprint||"chrome",certificates:[{certificateFile:obj.certificateFile,keyFile:obj.keyFile}]};}
-    if(security==="reality"){if(!obj.serverName||!obj.privateKey)throw Error("برای Reality دامنه و Private Key الزامی است");stream.realitySettings={show:false,dest:obj.serverName+":443",xver:0,serverNames:[obj.serverName],privateKey:obj.privateKey,shortIds:obj.shortId?[obj.shortId]:[""],settings:{publicKey:obj.publicKey||"",fingerprint:obj.fingerprint||"chrome",serverName:obj.serverName,spiderX:"/"}};}
+    if(security==="reality"){if(!obj.serverName||!obj.privateKey)throw Error("برای Reality دامنه و Private Key الزامی است");stream.realitySettings={show:false,dest:obj.serverName+":443",xver:0,serverNames:[obj.serverName],privateKey:obj.privateKey,shortIds:obj.shortId?[obj.shortId]:[""],publicKey:obj.publicKey||""};}
     obj.streamSettings=stream;
    }catch(err){$("modal-error").textContent=err.message||"تنظیمات JSON معتبر نیست";return}
   }
