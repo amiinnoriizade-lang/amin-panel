@@ -40,7 +40,7 @@ fi
 
 cat > /etc/systemd/system/amin-node-agent.service.d/xray-config.conf <<EOF
 [Service]
-ReadWritePaths=$XRAY_CONFIG
+ReadWritePaths=/usr/local/etc/xray
 EOF
 chmod 0644 /etc/systemd/system/amin-node-agent.service.d/xray-config.conf
 
