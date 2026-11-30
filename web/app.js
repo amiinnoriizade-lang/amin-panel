@@ -386,7 +386,7 @@ function renderEngineClients(){
   share.textContent="کد اتصال";share.addEventListener("click",async()=>{const cfg=connectionConfig(x);if(!cfg){alert("برای ساخت لینک، IP عمومی سرور را در تنظیمات نصب وارد کنید یا این پروتکل هنوز لینک استاندارد خودکار ندارد.");return}try{await navigator.clipboard.writeText(cfg);alert("لینک اتصال کپی شد.\\n"+cfg)}catch{alert("امکان کپی خودکار نیست؛ لینک اتصال:\\n"+cfg)}});
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>editEngineClient(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("کاربر "+(x.email||x.identity)+" از اینباند حذف شود؟"))return;try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
-  td.append(edit,del);tr.append(td);b.append(tr);
+  td.append(share,edit,del);tr.append(td);b.append(tr);
  });
  t.append(b);wrap.append(t);
 }
