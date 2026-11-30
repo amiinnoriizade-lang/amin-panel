@@ -196,3 +196,22 @@ func TestEngineClientDoesNotFollowLoginRedirects(t *testing.T) {
 	if _,err=c.ListInbounds();err==nil{t.Fatal("expected redirected login to fail")}
 	if redirected.Load(){t.Fatal("engine login redirect was followed to an external host")}
 }
+
+
+func TestHysteria2AliasMapsToAminUIHysteriaV2(t *testing.T) {
+	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path!="/panel/panel/api/inbounds/add"{http.NotFound(w,r);return}
+		if err:=r.ParseForm();err!=nil{t.Error(err)}
+		if got:=r.Form.Get("protocol");got!="hysteria"{t.Errorf("engine protocol=%q, want hysteria",got)}
+		var settings map[string]any
+		if err:=json.Unmarshal([]byte(r.Form.Get("settings")),&settings);err!=nil{t.Fatal(err)}
+		if settings["version"]!=float64(2){t.Errorf("Hysteria version=%#v, want 2",settings["version"])}
+		if clients,ok:=settings["clients"].([]any);!ok||len(clients)!=0{t.Errorf("default clients=%#v",settings["clients"])}
+		_,_=w.Write([]byte(`{"success":true,"obj":{"id":14}}`))
+	}))
+	defer s.Close()
+	t.Setenv("AMIN_ENGINE_BASE_URL",s.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
+	if _,err=c.AddInbound(InboundInput{Name:"hysteria2",Protocol:"hysteria2",Port:443,Enabled:true});err!=nil{t.Fatal(err)}
+}
