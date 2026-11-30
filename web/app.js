@@ -1,12 +1,41 @@
 const $=id=>document.getElementById(id);
 const protocolList=[["pptp","PPTP"],["l2tp-raw","L2TP RAW"],["l2tp","L2TP / IPsec"],["openvpn","OpenVPN"],["openconnect","OpenConnect"],["sstp","SSTP"],["ikev2","IKEv2 / IPsec"],["wg-c","WireGuard (kernel)"],["amneziawg","AmneziaWG"],["gre","GRE"],["mtproto","MTProto Proxy"],["ssh","SSH Tunnel"],["wireguard","WireGuard (Xray)"],["vless","VLESS"],["vmess","VMess"],["trojan","Trojan"],["shadowsocks","Shadowsocks"],["anytls","AnyTLS"],["tuic","TUIC"],["naive","Naive"],["hysteria","Hysteria"],["hysteria2","Hysteria 2"]];
 let page="overview",nodes=[],inbounds=[],clients=[],engineError="",clientError="";
+let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false;
 async function api(url,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};if(opts.method&&opts.method!=="GET")headers["X-AMIN-REQUEST"]="1";const r=await fetch(url,{...opts,headers,credentials:"same-origin"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"درخواست انجام نشد");return d}
 function showAuth(setup){$("auth").classList.remove("hidden");$("app").classList.add("hidden");$("auth-caption").textContent=setup?"ساخت حساب مدیر اصلی (حداقل ۱۲ نویسه برای رمز عبور)":"ورود به مرکز مدیریت شبکه";$("auth-submit").textContent=setup?"ساخت مدیر و ورود":"ورود امن";$("password").autocomplete=setup?"new-password":"current-password"}
-async function boot(){try{const s=await api("/api/v1/auth/status");if(!s.authenticated){showAuth(s.setupRequired);$("auth-form").dataset.setup=s.setupRequired?"1":"0";return} $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("admin-name").textContent=s.username||"مدیر";await loadAll();render()}catch(e){showAuth(false);$("auth-error").textContent=e.message}}
+async function boot(){try{const s=await api("/api/v1/auth/status");if(!s.authenticated){showAuth(s.setupRequired);$("auth-form").dataset.setup=s.setupRequired?"1":"0";return} $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("admin-name").textContent=s.username||"مدیر";await loadAll();render();startLiveRefresh()}catch(e){showAuth(false);$("auth-error").textContent=e.message}}
 $("auth-form").addEventListener("submit",async e=>{e.preventDefault();$("auth-error").textContent="";const body={username:$("username").value,password:$("password").value};try{await api($("auth-form").dataset.setup==="1"?"/api/v1/auth/setup":"/api/v1/auth/login",{method:"POST",body:JSON.stringify(body)});await boot()}catch(err){$("auth-error").textContent=err.message}});
 $("logout").addEventListener("click",async()=>{try{await api("/api/v1/auth/logout",{method:"POST",body:"{}"})}finally{showAuth(false)}});
-async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{clients=await api("/api/v1/engine/clients");clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR")}
+function updateTrafficSamples(rows){
+ const now=Date.now(),nextSamples=new Map(),nextSpeeds=new Map();
+ for(const x of rows){
+  const key=String(x.inboundId)+":"+String(x.identity),up=Number(x.up)||0,down=Number(x.down)||0,prev=trafficSamples.get(key);
+  if(prev&&now>prev.at){
+   const seconds=(now-prev.at)/1000;
+   nextSpeeds.set(key,{up:Math.max(0,(up-prev.up)/seconds),down:Math.max(0,(down-prev.down)/seconds)});
+  }
+  nextSamples.set(key,{up,down,at:now});
+ }
+ trafficSamples=nextSamples;liveSpeeds=nextSpeeds;
+}
+function formatRate(value){
+ if(!Number.isFinite(value)||value<0)return "—";
+ const units=["B/s","KB/s","MB/s","GB/s"];let n=value,i=0;
+ while(n>=1024&&i<units.length-1){n/=1024;i++}
+ return n.toFixed(i===0?0:1)+" "+units[i];
+}
+async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR")}
+function startLiveRefresh(){
+ if(pollTimer!==null)return;
+ pollTimer=setInterval(async()=>{
+  if(pollBusy||document.hidden||$("app").classList.contains("hidden"))return;
+  pollBusy=true;
+  try{await loadAll();if(page==="clients")renderEngineClients()}
+  catch(e){}
+  finally{pollBusy=false}
+ },5000);
+}
 function render(){document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};$("page-title").textContent=titles[page];$("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];$("add-action").classList.toggle("hidden",page==="overview"||page==="protocols");$("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";$("notice").classList.toggle("hidden",page!=="overview"&&page!=="inbounds");$("protocol-grid").classList.toggle("hidden",page!=="protocols");$("view").classList.toggle("hidden",page==="protocols");if(page==="protocols"){renderProtocols();return}if(page==="nodes")table(["نام نود","آدرس","پورت Agent","وضعیت"],nodes.map(n=>[n.name,n.address,n.agentPort,n.status]));else if(page==="inbounds")renderEngineInbounds();else if(page==="clients")renderEngineClients();else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]])}
 function table(head,rows){const wrap=$("view");wrap.replaceChildren();if(!rows.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز موردی ثبت نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const thead=document.createElement("thead"),tr=document.createElement("tr");head.forEach(v=>{const th=document.createElement("th");th.textContent=v;tr.append(th)});thead.append(tr);t.append(thead);const body=document.createElement("tbody");rows.forEach(row=>{const tr=document.createElement("tr");row.forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});body.append(tr)});t.append(body);wrap.append(t)}
 function renderEngineInbounds(){const wrap=$("view");wrap.replaceChildren();if(engineError){const p=document.createElement("div");p.className="empty";p.textContent="اتصال به موتور واقعی VPN برقرار نیست: "+engineError+" — سرویس موتور باید نصب و پیکربندی شود.";wrap.append(p);return}if(!inbounds.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز اینباند واقعی روی موتور VPN ساخته نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");["شناسه","نام","پروتکل","پورت","وضعیت","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);const b=document.createElement("tbody");inbounds.forEach(x=>{const tr=document.createElement("tr");[x.id,x.remark,x.protocol,x.port,x.enable?"فعال":"غیرفعال"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});const td=document.createElement("td"),btn=document.createElement("button");btn.className="primary";btn.textContent="حذف";btn.addEventListener("click",async()=>{if(!confirm("اینباند واقعی حذف شود؟"))return;try{await api("/api/v1/engine/inbounds/"+x.id,{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});td.append(btn);tr.append(td);b.append(tr)});t.append(b);wrap.append(t)}
@@ -122,13 +151,13 @@ function renderEngineClients(){
  if(!clients.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز کاربری روی اینباندهای موتور VPN ثبت نشده است.";wrap.append(p);return}
  const t=document.createElement("table");t.className="data-table";
  const h=document.createElement("thead"),hr=document.createElement("tr");
- ["نام کاربر","اینباند","پروتکل","شناسه اتصال","وضعیت اتصال","آخرین اتصال","حجم مصرفی","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);
+ ["نام کاربر","اینباند","پروتکل","شناسه اتصال","وضعیت اتصال","آخرین اتصال","سرعت لحظه‌ای","حجم مصرفی","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);
  const b=document.createElement("tbody");
  clients.forEach(x=>{
   const tr=document.createElement("tr");
   const used=Number(x.up||0)+Number(x.down||0);
   const lastSeen=Number(x.lastOnline)>0?new Date(Number(x.lastOnline)*1000).toLocaleString("fa-IR"):"—";
-  [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":x.online?"آنلاین":"آفلاین",lastSeen,(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
+  [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":x.online===true?"آنلاین":x.online===false?"آفلاین":"نامشخص",lastSeen,(()=>{const s=liveSpeeds.get(String(x.inboundId)+":"+String(x.identity));return s?"↑ "+formatRate(s.up)+"  ↓ "+formatRate(s.down):"در حال نمونه‌گیری"})(),(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
   const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>editEngineClient(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("کاربر "+(x.email||x.identity)+" از اینباند حذف شود؟"))return;try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
