@@ -25,7 +25,7 @@ The following are product targets, **not operational features in this build**:
 - Working adapters for PPTP, L2TP RAW, L2TP/IPsec, OpenVPN, OpenConnect, SSTP, IKEv2, WireGuard, AmneziaWG, GRE, MTProto Proxy and SSH.
 - Production-grade rate limiting, MFA, audit logging, backup/restore and upgrade rollback.
 
-The current inbound form stores a definition only; it does not start a VPN service. The UI intentionally labels all protocols as awaiting real adapters. Do not use this build to sell or serve customer VPN accounts.
+The branch `integration/real-vpn-engine` pins the real AMIN VPN engine source and includes a backend session client plus protected API routes for real inbound list/create/delete. These routes call the engine and report errors when it is unavailable; they do not fake a successful operation. The engine is not yet automatically installed or launched by the AMIN PANEL installer, and client provisioning, remote-node orchestration and end-to-end tunnel tests remain unfinished. Do not use this build to sell or serve customer VPN accounts.
 
 ## Development
 
