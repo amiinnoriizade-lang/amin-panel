@@ -60,10 +60,11 @@ function openForm(kind){
    const selected=inbounds.find(x=>Number(x.id)===Number(picker.value));
    const protocol=selected?.protocol||"vless";
    const client={email:"username",enable:true,totalGB:0,expiryTime:0,limitIp:0};
-   if(["l2tp","pptp","openvpn","openconnect","sstp","ikev2"].includes(protocol)){client.id="username";client.password="CHANGE_ME";}
+   if(["l2tp","pptp","openvpn","openconnect","sstp","ikev2","ssh"].includes(protocol)){client.id="username";client.password="CHANGE_ME";}
    else if(["trojan","anytls","naive"].includes(protocol)){client.password="CHANGE_ME";}
    else if(protocol==="shadowsocks"){client.method="chacha20-ietf-poly1305";client.password="CHANGE_ME";}
-   else{client.id="UUID_OR_CLIENT_ID";}
+   else if(["vless","vmess"].includes(protocol)){client.id=crypto.randomUUID();}
+   else{client.id="username";}
    editor.value=JSON.stringify({clients:[client]},null,2);
   };
   picker.addEventListener("change",template);template();
