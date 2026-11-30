@@ -46,7 +46,7 @@ function clientEditorMarkup(protocol,client={}){
  if(mode!=="shadowsocks")html+='<label class="field">'+identityLabel+'<input name="'+identityName+'" required autocomplete="off"></label>';
  if(mode==="userpass"||mode==="shadowsocks"||protocol==="ssh")html+='<label class="field">رمز عبور<input name="password" required autocomplete="new-password"></label>';
  if(mode==="shadowsocks")html+='<label class="field">روش رمزنگاری<select name="method"><option value="chacha20-ietf-poly1305">chacha20-ietf-poly1305</option><option value="aes-128-gcm">aes-128-gcm</option><option value="aes-256-gcm">aes-256-gcm</option></select></label>';
- html+='<label class="field">سهمیه (GB؛ صفر = نامحدود)<input name="quotaGB" type="number" min="0" step="0.1"></label>'+
+ html+='<label class="field check-field"><input name="enable" type="checkbox" checked> حساب فعال باشد</label>'+'<label class="field">سهمیه (GB؛ صفر = نامحدود)<input name="quotaGB" type="number" min="0" step="0.1"></label>'+
  '<label class="field">تاریخ انقضا<input name="expiresAt" type="datetime-local"></label>'+
  '<label class="field">محدودیت IP<input name="limitIp" type="number" min="0" step="1"></label>'+
  '<label class="field">توضیحات<input name="comment" maxlength="200"></label>'+
@@ -56,7 +56,7 @@ function clientEditorMarkup(protocol,client={}){
 function fillClientEditor(form,protocol,client={}){
  const mode=clientMode(protocol);
  const set=(name,value)=>{const el=form.elements.namedItem(name);if(el)el.value=value??""};
- set("email",client.email||client.id||"");
+ set("email",client.email||client.id||"");\n const enabled=form.elements.namedItem("enable");if(enabled)enabled.checked=client.enable!==false;
  if(mode==="password")set("password",client.password||"");
  else if(mode==="auth")set("auth",client.auth||"");
  else if(mode!=="shadowsocks")set("id",client.id||"");
@@ -71,7 +71,7 @@ function readClientEditor(form,protocol,original={}){
  const mode=clientMode(protocol),data=new FormData(form),client={...original};
  const value=name=>String(data.get(name)||"").trim();
  client.email=value("email");
- client.enable=original.enable!==false;
+ client.enable=!!form.elements.namedItem("enable")?.checked;
  const quota=Math.max(0,Number(value("quotaGB"))||0);
  client.totalGB=Math.round(quota*1073741824);
  const expiry=value("expiresAt");
