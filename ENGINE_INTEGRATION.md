@@ -36,6 +36,9 @@ The AMIN PANEL backend now has an authenticated HTTP client for the engine API. 
 - `GET /api/v1/engine/inbounds` — list real engine inbounds.
 - `POST /api/v1/engine/inbounds` — create a real engine inbound from typed JSON; protocol settings are passed as JSON strings in the engine's form-encoded request.
 - `DELETE /api/v1/engine/inbounds/{id}` — delete a real engine inbound.
+- `GET /api/v1/engine/clients` — list real engine accounts.
+- `POST /api/v1/engine/clients` — add clients to a real inbound using the engine's protocol-specific client JSON.
+- `DELETE /api/v1/engine/clients/{inboundID}/{clientID}` — delete a client from its inbound.
 
 These routes require the engine credentials in `AMIN_ENGINE_BASE_URL`, `AMIN_ENGINE_USERNAME` and `AMIN_ENGINE_PASSWORD`. The base URL must include the engine's configured base path. Plain HTTP is accepted only for loopback addresses. When the engine is not configured, the API returns `503` rather than storing a pretend active inbound.
 
