@@ -1,6 +1,12 @@
 name: VPN engine integration build
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - ".gitmodules"
+      - ".github/workflows/engine-build.yml"
 permissions:
   contents: read
 jobs:
