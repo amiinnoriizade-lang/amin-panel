@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const protocolList=[["pptp","PPTP"],["l2tp-raw","L2TP RAW"],["l2tp","L2TP / IPsec"],["openvpn","OpenVPN"],["openconnect","OpenConnect"],["sstp","SSTP"],["ikev2","IKEv2 / IPsec"],["wg-c","WireGuard (kernel)"],["amneziawg","AmneziaWG"],["gre","GRE"],["mtproto","MTProto Proxy"],["ssh","SSH Tunnel"],["wireguard","WireGuard (Xray)"],["vless","VLESS"],["vmess","VMess"],["trojan","Trojan"],["shadowsocks","Shadowsocks"],["anytls","AnyTLS"],["tuic","TUIC"],["naive","Naive"],["hysteria","Hysteria"],["hysteria2","Hysteria 2"]];
 let page="overview",nodes=[],inbounds=[],clients=[],subscriptions=[],engineError="",clientError="";
 let activeNode=null,nodeCapabilities=null,nodeSystem=null,remoteInbounds=[];
-let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false,systemMetrics=null;
+let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false,systemMetrics=null,worldMapUpdated=0;
 async function api(url,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};if(opts.method&&opts.method!=="GET")headers["X-AMIN-REQUEST"]="1";const r=await fetch(url,{...opts,headers,credentials:"same-origin"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"درخواست انجام نشد");return d}
 function showAuth(setup){$("auth").classList.remove("hidden");$("app").classList.add("hidden");$("auth-caption").textContent=setup?"ساخت حساب مدیر اصلی (حداقل ۱۲ نویسه برای رمز عبور)":"ورود به مرکز مدیریت شبکه";$("auth-submit").textContent=setup?"ساخت مدیر و ورود":"ورود امن";$("password").autocomplete=setup?"new-password":"current-password"}
 async function boot(){try{try{const health=await api("/api/v1/health");if($("version-label"))$("version-label").textContent="نسخه "+(health.version||"—")}catch{}const s=await api("/api/v1/auth/status");if(!s.authenticated){showAuth(s.setupRequired);$("auth-form").dataset.setup=s.setupRequired?"1":"0";return} $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("admin-name").textContent=s.username||"مدیر";await loadAll();render();startLiveRefresh()}catch(e){showAuth(false);$("auth-error").textContent=e.message}}
@@ -66,7 +66,21 @@ async function updateSystemMetrics(){
   const foot=document.querySelector(".traffic-foot");
   if(foot){const spans=foot.querySelectorAll("span");if(spans[0])spans[0].innerHTML="دانلود <b>"+formatRate(net.rxBytesPerSecond)+"</b>";if(spans[1])spans[1].innerHTML="آپلود <b>"+formatRate(net.txBytesPerSecond)+"</b>";if(spans[2])spans[2].innerHTML="کل ورودی <b>"+fmtBytes(net.rxTotalBytes)+"</b>";}
   const chartNote=document.querySelector(".traffic-lines b");if(chartNote)chartNote.textContent="نرخ واقعی کارت‌های شبکه · به‌روزرسانی هر ۵ ثانیه";
+  void refreshWorldMap();
  }catch(e){const n=$("cpu-model");if(n)n.textContent="دریافت اطلاعات سیستم ناموفق بود"}
+}
+async function refreshWorldMap(){
+ const now=Date.now();if(now-worldMapUpdated<30000)return;worldMapUpdated=now;
+ const routes=$("world-routes"),pins=$("world-nodes");if(!routes||!pins)return;
+ routes.replaceChildren();pins.replaceChildren();
+ const svgNS="http://www.w3.org/2000/svg";
+ const point=(lat,lon)=>({x:450+(Number(lon)/180)*420,y:195-(Number(lat)/90)*175});
+ const addPin=(x,y,label,kind)=>{const circle=document.createElementNS(svgNS,"circle");circle.setAttribute("cx",x);circle.setAttribute("cy",y);circle.setAttribute("r",kind==="server"?10:7);circle.setAttribute("class",kind==="server"?"map-server-pin":"map-node-pin");const title=document.createElementNS(svgNS,"title");title.textContent=label;circle.append(title);pins.append(circle)};
+ try{const loc=systemMetrics?.location||{};let origin=null;
+ if(Number.isFinite(Number(loc.latitude))&&Number.isFinite(Number(loc.longitude))&&(Number(loc.latitude)!==0||Number(loc.longitude)!==0)){origin=point(loc.latitude,loc.longitude);addPin(origin.x,origin.y,"موقعیت سرور اصلی","server")}
+ const rows=await api("/api/v1/nodes/locations");
+ for(const node of rows||[]){const p=point(node.latitude,node.longitude);addPin(p.x,p.y,(node.name||"Node")+" · "+(node.city||node.country||node.address),"node");if(origin){const path=document.createElementNS(svgNS,"path");path.setAttribute("d","M "+origin.x+" "+origin.y+" Q "+((origin.x+p.x)/2)+" "+(Math.min(origin.y,p.y)-35)+" "+p.x+" "+p.y);path.setAttribute("class","map-route-live");routes.append(path)}}
+ }catch(e){worldMapUpdated=0}
 }
 async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR")}
 function startLiveRefresh(){
