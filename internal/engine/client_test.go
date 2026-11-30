@@ -110,3 +110,31 @@ func TestAmneziaWGMapsToAWG(t *testing.T) {
 	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
 	if _,err=c.AddInbound(InboundInput{Name:"awg-test",Protocol:"amneziawg",Port:443,Enabled:true});err!=nil{t.Fatal(err)}
 }
+
+func TestXrayWireGuardProtocolIsNotRewrittenToKernelWGC(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/panel/login" {
+			http.SetCookie(w, &http.Cookie{Name: "vpn-ui", Value: "session", Path: "/panel"})
+			_, _ = w.Write([]byte(`{"success":true}`))
+			return
+		}
+		if r.URL.Path != "/panel/panel/api/inbounds/add" {
+			http.NotFound(w, r)
+			return
+		}
+		if err := r.ParseForm(); err != nil { t.Error(err) }
+		if got := r.Form.Get("protocol"); got != "wireguard" {
+			t.Errorf("protocol sent as %q, want Xray wireguard (not wg-c)", got)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"obj":{"id":13}}`))
+	}))
+	defer s.Close()
+	t.Setenv("AMIN_ENGINE_BASE_URL", s.URL+"/panel")
+	t.Setenv("AMIN_ENGINE_USERNAME", "admin")
+	t.Setenv("AMIN_ENGINE_PASSWORD", "secret")
+	c, err := FromEnv()
+	if err != nil { t.Fatal(err) }
+	if _, err := c.AddInbound(InboundInput{Name:"xray-wg", Protocol:"wireguard", Port:443, Enabled:true}); err != nil {
+		t.Fatal(err)
+	}
+}
