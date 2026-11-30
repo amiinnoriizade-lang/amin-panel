@@ -1,6 +1,6 @@
 # AMIN PANEL
 
-Independent VPN and server management platform with a Persian RTL neon-electric administration interface.
+Independent VPN and server management platform with a Persian RTL neon-electric administration interface with a dynamically versioned, live host telemetry dashboard.
 
 This is a standalone product: its own Go control plane, web interface, installer, systemd services, data directories and a pinned, bundled AminUI VPN engine. The AminUI management API is private on loopback; customers and operators use the AMIN PANEL interface. No pre-existing VPN panel is required.
 
