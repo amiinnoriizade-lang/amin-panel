@@ -122,6 +122,14 @@ func flattenEngineClients(inbounds []json.RawMessage) []map[string]any {
 		case string: _=json.Unmarshal([]byte(v),&settings)
 		case map[string]any: settings=v
 		}
+		statsByEmail:=map[string]map[string]any{}
+		if stats,ok:=inbound["clientStats"].([]any);ok {
+			for _,entry:=range stats {
+				if stat,ok:=entry.(map[string]any);ok {
+					if email,ok:=stat["email"].(string);ok { statsByEmail[strings.ToLower(email)]=stat }
+				}
+			}
+		}
 		clients,_:=settings["clients"].([]any)
 		protocol,_:=inbound["protocol"].(string)
 		id,_:=inbound["id"].(float64)
@@ -129,11 +137,15 @@ func flattenEngineClients(inbounds []json.RawMessage) []map[string]any {
 			client,ok:=entry.(map[string]any);if !ok{continue}
 			identity:=clientIdentity(protocol,client)
 			if identity=="" { continue }
+			email,_:=client["email"].(string)
+			stat:=statsByEmail[strings.ToLower(email)]
+			up,down:=client["up"],client["down"]
+			if stat!=nil { if v,ok:=stat["up"];ok{up=v};if v,ok:=stat["down"];ok{down=v} }
 			rows=append(rows,map[string]any{
 				"inboundId":int(id),"inboundName":inbound["remark"],"inboundPort":inbound["port"],
-				"protocol":protocol,"identity":identity,"email":client["email"],"username":client["id"],
+				"protocol":protocol,"identity":identity,"email":email,"username":client["id"],
 				"enable":client["enable"],"expiryTime":client["expiryTime"],"totalGB":client["totalGB"],
-				"limitIp":client["limitIp"],"up":client["up"],"down":client["down"],"raw":client,
+				"limitIp":client["limitIp"],"up":up,"down":down,"lastOnline":stat["lastOnline"],"raw":client,
 			})
 		}
 	}
