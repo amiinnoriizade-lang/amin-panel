@@ -122,12 +122,13 @@ function renderEngineClients(){
  if(!clients.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز کاربری روی اینباندهای موتور VPN ثبت نشده است.";wrap.append(p);return}
  const t=document.createElement("table");t.className="data-table";
  const h=document.createElement("thead"),hr=document.createElement("tr");
- ["نام کاربر","اینباند","پروتکل","شناسه اتصال","وضعیت","حجم مصرفی","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);
+ ["نام کاربر","اینباند","پروتکل","شناسه اتصال","وضعیت اتصال","آخرین اتصال","حجم مصرفی","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);
  const b=document.createElement("tbody");
  clients.forEach(x=>{
   const tr=document.createElement("tr");
   const used=Number(x.up||0)+Number(x.down||0);
-  [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":"فعال",(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
+  const lastSeen=Number(x.lastOnline)>0?new Date(Number(x.lastOnline)*1000).toLocaleString("fa-IR"):"—";
+  [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":x.online?"آنلاین":"آفلاین",lastSeen,(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
   const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>editEngineClient(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("کاربر "+(x.email||x.identity)+" از اینباند حذف شود؟"))return;try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
