@@ -3,7 +3,8 @@ set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN="$ROOT/dist/amin-panel"
+BIN="$ROOT/amin-panel"
+if [[ ! -x "$BIN" ]]; then BIN="$ROOT/dist/amin-panel"; fi
 if [[ ! -x "$BIN" ]]; then
   echo "Missing dist/amin-panel. Build first with: make build"
   exit 1
