@@ -7,6 +7,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # bundle. Running from a source checkout with locally built binaries skips this.
 if [[ ! -x "$ROOT/amin-panel" && ! -x "$ROOT/dist/amin-panel" && "${AMIN_INSTALL_BUNDLE:-0}" != "1" ]]; then
   command -v curl >/dev/null 2>&1 || { apt-get update -y && apt-get install -y curl; }
+  command -v python3 >/dev/null 2>&1 || { apt-get update -y && apt-get install -y python3; }
+  command -v systemctl >/dev/null 2>&1 || { echo "systemd is required for the standalone services." >&2; exit 1; }
   case "$(uname -m)" in
     x86_64|amd64) ARCH=amd64 ;;
     aarch64|arm64) echo "ARM64 release bundle is not published yet." >&2; exit 1 ;;
