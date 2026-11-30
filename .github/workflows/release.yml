@@ -59,6 +59,12 @@ jobs:
           test -x ../../dist/amin-vpn-engine
           ../../dist/amin-vpn-engine -v
           sha256sum ../../dist/amin-vpn-engine > ../../dist/amin-vpn-engine.sha256
+      - name: Build and test bundled remote node agent
+        working-directory: engine/amin-vpn-engine/node-agent
+        run: |
+          go test ./...
+          go build -trimpath -ldflags "-s -w" -o ../../../dist/amin-node-agent ./cmd/amin-node-agent
+          test -x ../../../dist/amin-node-agent
       - name: Smoke-test private engine provisioning
         working-directory: .
         run: |
@@ -100,6 +106,9 @@ jobs:
           install -m 0755 dist/amin-vpn-engine "dist/${PKG}/engine/amin-vpn-engine"
           (cd "dist/${PKG}/engine" && sha256sum amin-vpn-engine > amin-vpn-engine.sha256)
           cp -a web install.sh systemd "dist/${PKG}/"
+          mkdir -p "dist/${PKG}/remote-node"
+          install -m 0755 dist/amin-node-agent "dist/${PKG}/remote-node/amin-node-agent"
+          cp -a remote-node/install-node-agent.sh remote-node/amin-node-agent.service "dist/${PKG}/remote-node/"
           cp README.md LICENSE "dist/${PKG}/"
           tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
           sha256sum dist/amin-panel-linux-amd64.tar.gz > dist/SHA256SUMS
