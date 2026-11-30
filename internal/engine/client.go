@@ -102,7 +102,7 @@ func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
 		in.Protocol="l2tp"
 		in.Settings,_=json.Marshal(settings)
 	}
-	if in.Protocol=="wireguard"{in.Protocol="wg-c"}
+	if in.Protocol=="wireguard"{in.Protocol="wg-c"}\n\tif in.Protocol=="amneziawg"{in.Protocol="awg"}
 	if len(in.StreamSettings)==0{in.StreamSettings=json.RawMessage("{}")}
 	if len(in.Sniffing)==0{in.Sniffing=json.RawMessage("{}")}
 	for _,b:=range [][]byte{in.Settings,in.StreamSettings,in.Sniffing}{if !json.Valid(b){return nil,errors.New("settings must be valid JSON")}}
@@ -154,4 +154,4 @@ func (c *Client) DeleteInbound(id int)(json.RawMessage,error){
 	if id<=0{return nil,errors.New("invalid inbound id")}
 	return c.request(http.MethodPost,fmt.Sprintf("/panel/api/inbounds/del/%d",id),url.Values{})
 }
-func validProtocol(p string)bool{switch p{case "l2tp","l2tp-raw","l2tp-ipsec","wireguard","pptp","openvpn","openconnect","sstp","ikev2","wg-c","awg","gre","mtproto","ssh","vless","vmess","trojan","shadowsocks","anytls","tuic","naive":return true};return false}
+func validProtocol(p string)bool{switch p{case "l2tp","l2tp-raw","l2tp-ipsec","wireguard","amneziawg","pptp","openvpn","openconnect","sstp","ikev2","wg-c","awg","gre","mtproto","ssh","vless","vmess","trojan","shadowsocks","anytls","tuic","naive":return true};return false}
