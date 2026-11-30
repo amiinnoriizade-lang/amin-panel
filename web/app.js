@@ -491,7 +491,30 @@ async function renderSubscriptions(){
  const label=document.createElement("div");label.innerHTML="<b>اشتراک‌های شما</b><small>مدیریت دسترسی و لینک‌های اتصال</small>";
  const refresh=document.createElement("button");refresh.className="secondary";refresh.textContent="↻ تازه‌سازی";refresh.onclick=()=>renderSubscriptions();
  tools.append(label,refresh);wrap.append(tools);
- if(!subscriptions.length){const empty=document.createElement("div");empty.className="empty subscription-empty";empty.textContent="هنوز اشتراکی ساخته نشده است. از بخش کاربران، «ساخت اشتراک» را انتخاب کنید.";wrap.append(empty);return}
+ const source=document.createElement("section");source.className="subscription-source";
+ const sourceHead=document.createElement("div");sourceHead.className="subscription-source-head";
+ const sourceTitle=document.createElement("h3");sourceTitle.textContent="ساخت اشتراک از کاربران واقعی";
+ const sourceNote=document.createElement("p");sourceNote.textContent="برای هر کاربر ثبت‌شده در موتور VPN می‌توانی لینک اتصال و QR اختصاصی بسازی.";
+ sourceHead.append(sourceTitle,sourceNote);source.append(sourceHead);
+ if(clientError){const warning=document.createElement("p");warning.className="empty";warning.textContent="فهرست کاربران موتور در دسترس نیست: "+clientError;source.append(warning)}
+ else if(!clients.length){const emptyUsers=document.createElement("p");emptyUsers.className="empty";emptyUsers.textContent="هنوز کاربری در اینباندهای واقعی موتور وجود ندارد. ابتدا اینباند بساز و سپس از بخش کاربران، حساب VPN ایجاد کن.";source.append(emptyUsers)}
+ else{
+  const userGrid=document.createElement("div");userGrid.className="subscription-user-grid";
+  clients.forEach(x=>{
+   const item=document.createElement("article");item.className="subscription-user";
+   const identity=document.createElement("div");identity.className="subscription-user-meta";
+   const username=document.createElement("b");username.textContent=x.email||x.username||x.identity||"کاربر بدون نام";
+   const details=document.createElement("small");details.textContent=(x.inboundName||("Inbound #"+x.inboundId))+" · "+String(x.protocol||"").toUpperCase();
+   identity.append(username,details);
+   const action=document.createElement("button");action.className="primary";action.textContent="ساخت لینک اشتراک";
+   action.disabled=!connectionConfig(x);action.title=action.disabled?"تنظیمات این کاربر برای تولید لینک استاندارد کافی نیست":"ساخت اشتراک اختصاصی";
+   action.addEventListener("click",()=>createSubscription(x));
+   item.append(identity,action);userGrid.append(item)
+  });
+  source.append(userGrid)
+ }
+ wrap.append(source);
+ if(!subscriptions.length){const empty=document.createElement("div");empty.className="empty subscription-empty";empty.textContent="هنوز لینک اشتراکی ساخته نشده است. از فهرست کاربران بالا یک اشتراک بساز.";wrap.append(empty);return}
  const grid=document.createElement("div");grid.className="subscription-grid";
  subscriptions.forEach(sub=>{
   const url=window.location.origin+"/sub/"+encodeURIComponent(sub.token);
