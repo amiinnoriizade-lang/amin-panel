@@ -209,3 +209,28 @@ footer span{color:#4d9cbd}
  .share-actions{flex-direction:column}.qr-box{width:220px;min-height:220px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+
+/* Hero composition: keep the cyber character visibly on the LEFT */
+.hero{direction:ltr;grid-template-columns:minmax(210px,260px) minmax(0,1fr) minmax(190px,220px)}
+.hero-character{grid-column:1;grid-row:1;direction:ltr;min-height:250px}
+.hero-copy{grid-column:2;grid-row:1;direction:rtl;text-align:right}
+.hero-location{grid-column:3;grid-row:1;direction:rtl;text-align:right}
+.hero-character-image{object-fit:contain;object-position:center bottom;mix-blend-mode:screen;opacity:1;padding:4px 8px 0}
+.hero-character{background:radial-gradient(ellipse at 50% 65%,#173b75 0,#10133f 46%,#050b20 78%);border-color:#28cfff;box-shadow:0 0 30px #00dfff35,0 0 28px #a42cff24,inset 0 0 36px #00dfff16}
+.hero-character:before{content:"";position:absolute;inset:10px;border:1px solid #45dfff55;border-radius:12px;pointer-events:none;z-index:2}
+.character-signature{left:12px;right:12px;bottom:10px;text-align:center;letter-spacing:2px}
+@media(max-width:1150px){
+ .hero{direction:ltr;grid-template-columns:minmax(190px,230px) minmax(0,1fr)}
+ .hero-character{grid-column:1;grid-row:1;min-height:255px}
+ .hero-copy{grid-column:2;grid-row:1}
+ .hero-location{grid-column:1/-1;grid-row:2}
+}
+@media(max-width:620px){
+ .hero{direction:ltr;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .hero-copy{grid-column:1/-1;grid-row:1}
+ .hero-character{grid-column:1;grid-row:2;min-height:190px}
+ .hero-location{grid-column:2;grid-row:2}
+ .hero-character-image{object-position:center bottom;padding:0 4px}
+ .character-signature{font-size:11px}
+}
