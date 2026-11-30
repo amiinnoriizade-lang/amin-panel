@@ -17,6 +17,10 @@ if [[ ! -x "$ROOT/amin-panel" && ! -x "$ROOT/dist/amin-panel" && "${AMIN_INSTALL
   URL="https://github.com/amiinnoriizade-lang/amin-panel/releases/latest/download/amin-panel-linux-${ARCH}.tar.gz"
   echo "Downloading the standalone AMIN PANEL + AminUI engine bundle..."
   curl -fL --retry 3 "$URL" -o "$TMP/amin-panel.tar.gz"
+  curl -fL --retry 3 "https://github.com/amiinnoriizade-lang/amin-panel/releases/latest/download/SHA256SUMS" -o "$TMP/SHA256SUMS"
+  EXPECTED_SUM="$(awk '$2 == "dist/amin-panel-linux-amd64.tar.gz" {print $1}' "$TMP/SHA256SUMS")"
+  [[ "$EXPECTED_SUM" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Release checksum entry is missing." >&2; exit 1; }
+  printf '%s  %s\\n' "$EXPECTED_SUM" "$TMP/amin-panel.tar.gz" | sha256sum -c -
   tar -xzf "$TMP/amin-panel.tar.gz" -C "$TMP"
   BUNDLE="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -name 'amin-panel-*' -print -quit)"
   [[ -n "$BUNDLE" && -x "$BUNDLE/amin-panel" && -x "$BUNDLE/engine/amin-vpn-engine" ]] || { echo "Invalid release bundle: panel or VPN engine missing." >&2; exit 1; }
@@ -112,7 +116,6 @@ fi
 
 systemctl daemon-reload
 systemctl enable amin-panel-engine.service amin-panel.service
-systemctl start amin-panel-engine.service
 
 START_OK=0
 if [[ $ENGINE_WAS_ACTIVE -eq 1 ]]; then systemctl restart amin-panel-engine.service || true; else systemctl start amin-panel-engine.service || true; fi
