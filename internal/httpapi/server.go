@@ -136,7 +136,12 @@ func New() http.Handler {
 			_ = db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="offline";s.Nodes[i].LastError=msg}};return nil})
 			writeJSON(w,http.StatusBadGateway,response{"error":msg});return
 		}
-		if ok,exists:=health["ok"].(bool);exists&&!ok{_ = db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="offline";s.Nodes[i].LastError="agent reported unhealthy status"}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"agent reported unhealthy status","health":health});return}
+		ok,okField:=health["ok"].(bool)
+		if !okField||!ok{
+			msg:="agent health response must contain ok=true"
+			_ = db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="offline";s.Nodes[i].LastError=msg}};return nil})
+			writeJSON(w,http.StatusBadGateway,response{"error":msg,"health":health});return
+		}
 		now:=time.Now().UTC()
 		version,_:=health["version"].(string)
 		if e=db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="online";s.Nodes[i].AgentVersion=version;s.Nodes[i].LastSeen=&now;s.Nodes[i].LastError=""}};return nil});e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"failed to persist node health"});return}
