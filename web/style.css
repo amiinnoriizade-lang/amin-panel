@@ -272,3 +272,18 @@ footer span{color:#4d9cbd}
 .subscription-empty{margin-top:12px;min-height:125px;display:grid;place-items:center;border:1px dashed #287bd9;border-radius:18px;background:linear-gradient(120deg,#071a39,#120f35);color:#a7c7f5}
 @media(max-width:850px){.subscription-grid{grid-template-columns:1fr}.subscription-hero{padding:20px}.subscription-total{min-width:92px;min-height:92px}}
 @media(max-width:520px){.subscription-hero{align-items:flex-start;padding:17px;gap:10px}.subscription-total{min-width:76px;min-height:76px;border-width:4px}.subscription-total strong{font-size:22px}.subscription-total span{font-size:8px}.subscription-intro p{max-width:230px;line-height:1.9}.subscription-card{padding:13px}.subscription-actions button{min-width:75px}}
+
+
+/* Protocol catalogue: explicit adapter readiness, not decorative claims */
+.protocol-group{margin:0 0 24px;padding:18px;border:1px solid #1c5ca5;border-radius:18px;background:linear-gradient(145deg,#071936,#0b1030 70%,#150e36);box-shadow:0 0 24px #006bff20}
+.protocol-group-head h3{margin:0 0 7px;color:#eff8ff;font-size:16px}
+.protocol-group-head p{margin:0 0 16px;color:#8daed8;font-size:11px;line-height:1.9}
+.protocol-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:11px}
+.protocol-detail{position:relative;display:grid;grid-template-columns:38px 1fr;align-items:center;gap:7px 10px;min-width:0;padding:13px;border:1px solid #245eaa;border-radius:14px;background:linear-gradient(145deg,#0b2450,#101039);box-shadow:inset 0 0 18px #007bff12}
+.protocol-detail.protocol-xray{border-color:#00b9d888}
+.protocol-detail.protocol-pending{border-color:#7546a888}
+.protocol-symbol{grid-row:span 2;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:linear-gradient(140deg,#075b9c,#39206d);color:#6cf4ff;font-size:12px;font-weight:900;box-shadow:0 0 14px #00dfff30}
+.protocol-detail b{color:#f3f7ff;font-size:12px}
+.protocol-state{grid-column:1/-1;color:#8faed7;font-size:9px;line-height:1.7}
+.protocol-detail code{position:absolute;top:10px;right:10px;color:#6486b9;font-size:8px;opacity:.65}
+@media(max-width:600px){.protocol-group{padding:13px}.protocol-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
