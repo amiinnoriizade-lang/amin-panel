@@ -515,7 +515,30 @@ async function renderSubscriptions(){
  });
  wrap.append(grid)
 }
-function renderProtocols(){const root=$("protocol-grid");root.replaceChildren();protocolList.forEach(([id,name])=>{const c=document.createElement("article");c.className="protocol";const b=document.createElement("b");b.textContent=name;const s=document.createElement("small");s.textContent="در انتظار تکمیل اتصال عملیاتی";const p=document.createElement("p");p.textContent="موتور اصلی این پروتکل در کد منبع متصل شده است؛ فعال‌سازی نهایی از طریق نصب موتور و تست اتصال واقعی انجام می‌شود.";c.append(b,s,p);root.append(c)})}
+function renderProtocols(){
+ const root=$("protocol-grid");root.replaceChildren();
+ const xray=new Set(["vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria2"]);
+ const groups=[
+  {title:"Xray Core · پروتکل‌های مبتنی بر هسته",note:"اینباندها از مسیر موتور Xray ساخته می‌شوند؛ پشتیبانی نهایی هر ترکیب انتقال و امنیت باید روی سرور آزموده شود.",items:protocolList.filter(([id])=>xray.has(id)),state:"اتصال موتور موجود · آزمون عملیاتی لازم"},
+  {title:"پروتکل‌های شبکه و تونل",note:"این موارد در فهرست قابلیت‌های هدف AMIN PANEL هستند؛ آداپتور مستقل و چرخه ساخت، حذف و تولید تنظیمات آن‌ها هنوز باید تکمیل شود.",items:protocolList.filter(([id])=>!xray.has(id)),state:"در صف پیاده‌سازی آداپتور"}
+ ];
+ groups.forEach((group,index)=>{
+  const section=document.createElement("section");section.className="protocol-group";
+  const head=document.createElement("div");head.className="protocol-group-head";
+  const title=document.createElement("h3");title.textContent=group.title;
+  const note=document.createElement("p");note.textContent=group.note;head.append(title,note);section.append(head);
+  const grid=document.createElement("div");grid.className="protocol-cards";
+  group.items.forEach(([id,name])=>{
+   const card=document.createElement("article");card.className="protocol protocol-detail "+(index===0?"protocol-xray":"protocol-pending");
+   const icon=document.createElement("span");icon.className="protocol-symbol";icon.textContent=name.slice(0,2).toUpperCase();
+   const label=document.createElement("b");label.textContent=name;
+   const state=document.createElement("small");state.className="protocol-state";state.textContent=group.state;
+   const code=document.createElement("code");code.textContent=id.toUpperCase();
+   card.append(icon,label,state,code);grid.append(card)
+  });
+  section.append(grid);root.append(section)
+ })
+}
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;activeNode=null;render()}));
 $("add-action").addEventListener("click",()=>openForm(page));
 function field(label,name,type="text",required=true,extra=""){return '<label class="field">'+label+'<input name="'+name+'" type="'+type+'" '+(required?"required":"")+' '+extra+'></label>'}
