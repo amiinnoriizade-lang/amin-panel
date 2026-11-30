@@ -101,8 +101,20 @@ func New() http.Handler {
 		writeJSON(w,http.StatusCreated,n)
 	})))
 	mux.Handle("/api/v1/nodes/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.Method!=http.MethodGet{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
 		raw:=strings.TrimPrefix(r.URL.Path,"/api/v1/nodes/")
+		if r.Method==http.MethodDelete && raw!="" && !strings.Contains(raw,"/") {
+			found,inUse:=false,false
+			err:=db.Update(func(s *store.State)error{
+				for _,inbound:=range s.Inbounds{if inbound.NodeID==raw{inUse=true;return nil}}
+				for i,node:=range s.Nodes{if node.ID==raw{s.Nodes=append(s.Nodes[:i],s.Nodes[i+1:]...);found=true;break}}
+				return nil
+			})
+			if err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"storage failure"});return}
+			if inUse{writeJSON(w,http.StatusConflict,response{"error":"remove or migrate the node's assigned inbounds before deleting it"});return}
+			if !found{writeJSON(w,http.StatusNotFound,response{"error":"node not found"});return}
+			writeJSON(w,http.StatusOK,response{"ok":true,"deleted":raw});return
+		}
+		if r.Method!=http.MethodGet{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
 		if !strings.HasSuffix(raw,"/health"){writeJSON(w,http.StatusNotFound,response{"error":"node route not found"});return}
 		id:=strings.TrimSuffix(raw,"/health")
 		var node store.Node;found:=false
