@@ -117,6 +117,14 @@ EOF
   chmod 0640 /etc/amin-panel/engine.env
 fi
 
+# Enforce loopback binding on every install/upgrade, including an existing engine DB.
+export VPNUI_DB_FOLDER=/var/lib/amin-panel/engine
+export VPNUI_BIN_FOLDER=/var/lib/amin-panel/engine/bin
+export VPNUI_LOG_FOLDER=/var/log/amin-panel/engine
+/opt/amin-panel/engine/amin-vpn-engine setting --listenIP 127.0.0.1
+ENGINE_LISTEN="$(/opt/amin-panel/engine/amin-vpn-engine info --json | python3 -c 'import json,sys; print(json.load(sys.stdin).get("listenIP",""))')"
+[[ "$ENGINE_LISTEN" == "127.0.0.1" ]] || { echo "Bundled engine API is not restricted to loopback; refusing to start." >&2; exit 1; }
+
 systemctl daemon-reload
 systemctl enable amin-panel-engine.service amin-panel.service
 
