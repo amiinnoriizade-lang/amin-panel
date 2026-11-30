@@ -50,12 +50,13 @@ function render(){
  else if(page==="inbounds") notice.textContent="عملیات اینباندها مستقیماً از طریق API موتور همراه AMIN PANEL انجام می‌شود. تغییر پروتکل یک Inbound به‌صورت درجا مجاز نیست؛ برای تغییر پروتکل باید آن را حذف و دوباره ایجاد کنید.";
  else if(page==="nodes") notice.textContent="نودهای دارای Agent معتبر اکنون از داخل پنل قابلیت مشاهده سلامت، مشخصات سیستم، فهرست و ساخت/حذف Inbound و ساخت/حذف کاربران پایه VLESS، VMess، Trojan و Shadowsocks را دارند. سهمیه و انقضا، QR/لینک، آمار ترافیک هر کاربر، و نصب/جفت‌سازی خودکار Agent هنوز تکمیل نشده است.";
  $("protocol-grid").classList.toggle("hidden",page!=="protocols");
- $("view").classList.toggle("hidden",page==="protocols");
+ $("view").classList.toggle("hidden",page==="protocols"||page==="overview");
+ document.querySelectorAll(".hero,.stats,.dashboard-grid").forEach(el=>el.classList.toggle("hidden",page!=="overview"));
  if(page==="protocols"){renderProtocols();return}
+ if(page==="overview")return;
  if(page==="nodes")renderNodes();
  else if(page==="inbounds")renderEngineInbounds();
  else if(page==="clients")renderEngineClients();
- else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]]);
 }
 function renderNodes(){
  if(activeNode){renderNodeInbounds();return}
@@ -413,4 +414,5 @@ function openForm(kind){
  };
 }
 $("modal-close").addEventListener("click",()=>$("modal").classList.add("hidden"));$("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.add("hidden")});
+const clockNode=$("clock");if(clockNode){const tick=()=>{clockNode.textContent=new Date().toLocaleTimeString("fa-IR",{hour12:false})};tick();setInterval(tick,1000)}
 boot();
