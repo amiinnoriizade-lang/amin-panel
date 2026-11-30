@@ -129,6 +129,10 @@ func New() http.Handler {
 	})))
 	mux.Handle("/api/v1/overview",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=db.Snapshot();writeJSON(w,http.StatusOK,response{"nodes":len(s.Nodes),"inbounds":len(s.Inbounds),"clients":len(s.Clients),"protocolAdaptersReady":0})})))
 	mux.Handle("GET /api/v1/system/metrics",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,readHostMetrics())})))
+	mux.Handle("GET /api/v1/nodes/locations",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 rows:=make([]map[string]any,0);for _,node:=range db.Snapshot().Nodes{ip:=net.ParseIP(node.Address);if ip==nil{continue};geo:=lookupNodeGeo(ip.String());if geo.Latitude==0&&geo.Longitude==0{continue};rows=append(rows,map[string]any{"id":node.ID,"name":node.Name,"address":node.Address,"status":node.Status,"city":geo.City,"country":geo.Country,"countryCode":geo.CountryCode,"latitude":geo.Latitude,"longitude":geo.Longitude})}
+	 writeJSON(w,http.StatusOK,rows)
+	})))
 	mux.Handle("/api/v1/nodes",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,publicNodes(db.Snapshot().Nodes));return}
 		if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
