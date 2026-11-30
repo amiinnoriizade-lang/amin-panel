@@ -678,6 +678,7 @@ function openForm(kind){
    form.elements.protocol.value=protocol;form.elements.name.value=name;form.elements.port.value=port||({l2tp:1701,openvpn:1194}[protocol]||"");form.elements.listen.value=listen;
    const d=inboundDefaults(protocol);
    if(form.elements.settings)form.elements.settings.value=JSON.stringify(d.settings,null,2);
+   if(form.elements.ipsecPsk)form.elements.ipsecPsk.value=d.settings.ipsecPsk||randomToken(24);
    if(form.elements.streamSettings)form.elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);
    if(form.elements.sniffing)form.elements.sniffing.value=JSON.stringify(d.sniffing,null,2);
    const pskButton=form.querySelector("#regenerate-ipsec-psk");
