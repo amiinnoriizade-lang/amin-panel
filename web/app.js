@@ -56,7 +56,8 @@ function clientEditorMarkup(protocol,client={}){
 function fillClientEditor(form,protocol,client={}){
  const mode=clientMode(protocol);
  const set=(name,value)=>{const el=form.elements.namedItem(name);if(el)el.value=value??""};
- set("email",client.email||client.id||"");\n const enabled=form.elements.namedItem("enable");if(enabled)enabled.checked=client.enable!==false;
+ set("email",client.email||client.id||"");
+ const enabled=form.elements.namedItem("enable");if(enabled)enabled.checked=client.enable!==false;
  if(mode==="password")set("password",client.password||"");
  else if(mode==="auth")set("auth",client.auth||"");
  else if(mode!=="shadowsocks")set("id",client.id||"");
