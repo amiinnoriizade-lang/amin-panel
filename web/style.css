@@ -503,3 +503,10 @@ footer{border-color:#ffffff20}
  .hero-character{animation:amin-neon-breathe 5s ease-in-out infinite alternate}
  @keyframes amin-neon-breathe{to{filter:saturate(1.2) brightness(1.08);box-shadow:0 0 30px #ff36c966,0 0 48px #00eaff28,inset 0 0 32px #9b45ff25}}
 }
+
+/* RTL grid correction: sidebar occupies the right-hand first track */
+@media(min-width:901px){
+ .app{grid-template-columns:248px minmax(0,1fr)}
+ .sidebar{grid-column:1;grid-row:1}
+ .main{grid-column:2;grid-row:1}
+}
