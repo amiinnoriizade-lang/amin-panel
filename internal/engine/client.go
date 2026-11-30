@@ -111,6 +111,24 @@ func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
 	form.Set("settings",string(in.Settings));form.Set("streamSettings",string(in.StreamSettings));form.Set("sniffing",string(in.Sniffing))
 	return c.request(http.MethodPost,"/panel/api/inbounds/add",form)
 }
+func (c *Client) ListClients(page,size int)(json.RawMessage,error){
+	if page<1{page=1};if size<1||size>200{size=100}
+	return c.request(http.MethodGet,fmt.Sprintf("/panel/api/clients/list?page=%d&size=%d",page,size),nil)
+}
+func (c *Client) AddClient(inboundID int,settings json.RawMessage)(json.RawMessage,error){
+	if inboundID<=0{return nil,errors.New("invalid inbound id")}
+	if !json.Valid(settings){return nil,errors.New("client settings must be valid JSON")}
+	var obj map[string]any
+	if err:=json.Unmarshal(settings,&obj);err!=nil{return nil,err}
+	clients,ok:=obj["clients"].([]any);if !ok||len(clients)==0{return nil,errors.New("settings must contain a non-empty clients array")}
+	form:=url.Values{};form.Set("id",strconv.Itoa(inboundID));form.Set("settings",string(settings))
+	return c.request(http.MethodPost,"/panel/api/inbounds/addClient",form)
+}
+func (c *Client) DeleteClient(inboundID int,clientID string)(json.RawMessage,error){
+	if inboundID<=0||strings.TrimSpace(clientID)==""||strings.Contains(clientID,"/"){return nil,errors.New("invalid client identity")}
+	form:=url.Values{}
+	return c.request(http.MethodPost,"/panel/api/inbounds/"+strconv.Itoa(inboundID)+"/delClient/"+url.PathEscape(clientID),form)
+}
 func (c *Client) DeleteInbound(id int)(json.RawMessage,error){
 	if id<=0{return nil,errors.New("invalid inbound id")}
 	return c.request(http.MethodPost,fmt.Sprintf("/panel/api/inbounds/del/%d",id),url.Values{})
