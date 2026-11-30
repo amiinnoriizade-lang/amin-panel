@@ -23,7 +23,8 @@ if [[ ! -x "$ROOT/amin-panel" && ! -x "$ROOT/dist/amin-panel" && "${AMIN_INSTALL
   printf '%s  %s\\n' "$EXPECTED_SUM" "$TMP/amin-panel.tar.gz" | sha256sum -c -
   tar -xzf "$TMP/amin-panel.tar.gz" -C "$TMP"
   BUNDLE="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -name 'amin-panel-*' -print -quit)"
-  [[ -n "$BUNDLE" && -x "$BUNDLE/amin-panel" && -x "$BUNDLE/engine/amin-vpn-engine" ]] || { echo "Invalid release bundle: panel or VPN engine missing." >&2; exit 1; }
+  [[ -n "$BUNDLE" && -x "$BUNDLE/amin-panel" && -x "$BUNDLE/engine/amin-vpn-engine" && -s "$BUNDLE/engine/amin-vpn-engine.sha256" ]] || { echo "Invalid release bundle: panel, VPN engine or engine checksum missing." >&2; exit 1; }
+  (cd "$BUNDLE/engine" && sha256sum -c amin-vpn-engine.sha256)
   set +e
   env AMIN_INSTALL_BUNDLE=1 bash "$BUNDLE/install.sh"
   INSTALL_STATUS=$?
