@@ -349,7 +349,7 @@ function connectionConfig(x){
  const params=new URLSearchParams();params.set("type",network);
  let sni="",path="",service="",fp="chrome";
  if(security==="tls"){const tls=stream.tlsSettings||{};sni=tls.serverName||host;fp=tls.fingerprint||"chrome";if(tls.alpn)params.set("alpn",Array.isArray(tls.alpn)?tls.alpn.join(","):tls.alpn)}
- if(security==="reality"){const r=stream.realitySettings||{};sni=r.serverName||host;fp=r.fingerprint||"chrome";if(r.publicKey)params.set("pbk",r.publicKey);if(r.shortId)params.set("sid",r.shortId);if(r.spiderX)params.set("spx",r.spiderX)}
+ if(security==="reality"){const r=stream.realitySettings||{};sni=r.serverName||host;fp=r.fingerprint||"chrome";if(r.publicKey||r.settings?.publicKey)params.set("pbk",r.publicKey||r.settings.publicKey);if(r.shortId)params.set("sid",r.shortId);if(r.spiderX)params.set("spx",r.spiderX)}
  if(network==="ws"){const ws=stream.wsSettings||{};path=ws.path||"/";if(ws.headers?.Host)params.set("host",ws.headers.Host)}
  if(network==="grpc"){service=stream.grpcSettings?.serviceName||"";if(service)params.set("serviceName",service)}
  if(security!=="none"&&sni)params.set("sni",sni);if(security!=="none")params.set("fp",fp);if(security!=="none")params.set("security",security);
