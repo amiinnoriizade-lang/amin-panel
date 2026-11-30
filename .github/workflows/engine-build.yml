@@ -25,7 +25,7 @@ jobs:
           git -C engine/amin-vpn-engine rev-parse HEAD
       - name: Build embedded VPN daemons and Xray core
         working-directory: engine/amin-vpn-engine
-        run: ./build.sh --geo-lean
+        run: bash ./build.sh --geo-lean
       - name: Compile real VPN engine
         working-directory: engine/amin-vpn-engine
         run: |
