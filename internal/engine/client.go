@@ -111,6 +111,24 @@ func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
 	form.Set("settings",string(in.Settings));form.Set("streamSettings",string(in.StreamSettings));form.Set("sniffing",string(in.Sniffing))
 	return c.request(http.MethodPost,"/panel/api/inbounds/add",form)
 }
+func (c *Client) OnlineClients() ([]string, error) {
+	raw, err := c.request(http.MethodPost, "/panel/api/inbounds/onlines", url.Values{})
+	if err != nil { return nil, err }
+	var emails []string
+	if len(raw) == 0 || string(raw) == "null" { return []string{}, nil }
+	if err := json.Unmarshal(raw, &emails); err != nil { return nil, fmt.Errorf("decode engine online clients: %w", err) }
+	return emails, nil
+}
+
+func (c *Client) LastOnline() (map[string]int64, error) {
+	raw, err := c.request(http.MethodPost, "/panel/api/inbounds/lastOnline", url.Values{})
+	if err != nil { return nil, err }
+	var timestamps map[string]int64
+	if len(raw) == 0 || string(raw) == "null" { return map[string]int64{}, nil }
+	if err := json.Unmarshal(raw, &timestamps); err != nil { return nil, fmt.Errorf("decode engine last-online data: %w", err) }
+	return timestamps, nil
+}
+
 func (c *Client) ListClients(page,size int)(json.RawMessage,error){
 	if page<1{page=1};if size<1||size>200{size=100}
 	return c.request(http.MethodGet,fmt.Sprintf("/panel/api/clients/list?page=%d&size=%d",page,size),nil)
