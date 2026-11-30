@@ -1,0 +1,24 @@
+[Unit]
+Description=AMIN PANEL remote Xray node agent
+Documentation=https://github.com/amiinnoriizade-lang/amin-panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/amin-node-agent/agent.env
+ExecStart=/opt/amin-node-agent/amin-node-agent
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/usr/local/etc/xray
+UMask=0077
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
