@@ -16,6 +16,12 @@ jobs:
         with:
           go-version: '1.26.2'
           cache-dependency-path: engine/amin-vpn-engine/go.sum
+      - name: Validate panel before packaging
+        run: |
+          node --check web/app.js
+          bash -n install.sh
+          go test ./...
+          go vet ./...
       - name: Initialize pinned engine dependencies
         working-directory: engine/amin-vpn-engine
         run: |
