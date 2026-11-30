@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 720" role="img" aria-labelledby="t d">
+<title id="t">AMIN cyber command character</title><desc id="d">Original neon cyberpunk operator portrait with electric cyan and violet lighting.</desc>
+<defs>
+ <linearGradient id="bg" x2="0.9" y2="1"><stop stop-color="#081b48"/><stop offset=".5" stop-color="#1b1454"/><stop offset="1" stop-color="#05091c"/></linearGradient>
+ <radialGradient id="aura"><stop stop-color="#00eaff" stop-opacity=".8"/><stop offset=".5" stop-color="#713cff" stop-opacity=".35"/><stop offset="1" stop-color="#060b25" stop-opacity="0"/></radialGradient>
+ <linearGradient id="skin" x2=".8" y2="1"><stop stop-color="#ffd0b2"/><stop offset=".55" stop-color="#d78c89"/><stop offset="1" stop-color="#714b78"/></linearGradient>
+ <linearGradient id="hair" x2="1" y2="1"><stop stop-color="#15132f"/><stop offset=".45" stop-color="#6132d8"/><stop offset=".72" stop-color="#111a42"/><stop offset="1" stop-color="#05091b"/></linearGradient>
+ <linearGradient id="coat" x2="1" y2="1"><stop stop-color="#101c4b"/><stop offset=".45" stop-color="#080c24"/><stop offset="1" stop-color="#28145f"/></linearGradient>
+ <linearGradient id="lens"><stop stop-color="#00f5ff"/><stop offset=".5" stop-color="#245bdb"/><stop offset="1" stop-color="#ff36d5"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="640" height="720" rx="36" fill="url(#bg)"/><circle cx="300" cy="315" r="290" fill="url(#aura)"/>
+<g opacity=".55" stroke="#00eaff" fill="none" filter="url(#glow)"><path d="M30 520 170 400 220 450 370 250 610 110" stroke-width="4"/><path d="M25 600 145 510 210 555 335 410 605 285" stroke-width="2"/><path d="M80 80 165 150 220 90" stroke-width="3"/></g>
+<path d="M125 720 145 570Q165 490 245 460L390 455Q500 480 535 590L570 720Z" fill="url(#coat)" stroke="#00dfff" stroke-width="5"/>
+<path d="m210 475 85 100 100-110 54 255H160Z" fill="#080d29" stroke="#6b3dff" stroke-width="4"/>
+<path d="m275 480 28 110 46-5 34-108" fill="#0b2452" stroke="#00eaff" stroke-width="4"/>
+<path d="M258 400 254 490Q300 535 355 490L362 395Z" fill="url(#skin)"/>
+<path d="M205 245Q205 105 330 105Q470 105 460 280L438 380Q410 445 320 450Q230 432 205 350Z" fill="url(#skin)"/>
+<path d="M185 290Q150 110 286 62Q440 5 490 165L465 285 430 226 402 155 350 193 300 160 250 235 220 335Z" fill="url(#hair)" stroke="#8c4cff" stroke-width="7"/>
+<path d="m212 180-75-65 105 22 20-95 43 90 60-110 3 112 90-52-40 112" fill="url(#hair)" stroke="#00dfff" stroke-width="5"/>
+<path d="M208 267Q250 240 302 270L300 305Q252 326 212 300Z" fill="#091a48" stroke="#00eaff" stroke-width="8"/>
+<path d="M326 270Q382 236 440 265L430 305Q375 328 330 302Z" fill="#091a48" stroke="#00eaff" stroke-width="8"/>
+<path d="M300 286 330 284" stroke="#ff39d6" stroke-width="8"/><path d="M220 280 286 278M350 280 425 275" stroke="url(#lens)" stroke-width="10" filter="url(#glow)"/>
+<path d="M320 300 300 365 335 370" fill="none" stroke="#9d536d" stroke-width="6" stroke-linecap="round"/>
+<path d="M285 402Q325 425 365 397" fill="none" stroke="#6c294e" stroke-width="7" stroke-linecap="round"/>
+<path d="M150 575 90 490 60 510 115 645 210 660" fill="#101b48" stroke="#00eaff" stroke-width="7"/>
+<path d="M435 500 510 455 555 490 495 590 435 615" fill="#0b153c" stroke="#a43cff" stroke-width="7"/>
+<path d="M475 90 515 20 535 90 600 105 535 130 515 195 495 130 435 110Z" fill="#ff35d5" filter="url(#glow)"/>
+<g fill="#00eaff" filter="url(#glow)"><circle cx="115" cy="210" r="7"/><circle cx="530" cy="330" r="6"/><circle cx="95" cy="390" r="5"/></g>
+<path d="M40 680H600" stroke="#00eaff" stroke-opacity=".5" stroke-width="2"/>
+</svg>

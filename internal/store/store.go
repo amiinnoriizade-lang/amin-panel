@@ -13,7 +13,8 @@ type Admin struct { Username string `json:"username"`; Salt string `json:"salt"`
 type Node struct { ID string `json:"id"`; Name string `json:"name"`; Address string `json:"address"`; AgentAddress string `json:"agentAddress,omitempty"`; AgentPort int `json:"agentPort"`; AgentTLS bool `json:"agentTLS,omitempty"`; AgentTokenEncrypted string `json:"agentTokenEncrypted,omitempty"`; Status string `json:"status"`; AgentVersion string `json:"agentVersion,omitempty"`; LastSeen *time.Time `json:"lastSeen,omitempty"`; LastError string `json:"lastError,omitempty"`; CreatedAt time.Time `json:"createdAt"` }
 type Inbound struct { ID string `json:"id"`; NodeID string `json:"nodeId"`; Name string `json:"name"`; Protocol string `json:"protocol"`; Port int `json:"port"`; Status string `json:"status"`; CreatedAt time.Time `json:"createdAt"` }
 type Client struct { ID string `json:"id"`; InboundID string `json:"inboundId"`; Username string `json:"username"`; Enabled bool `json:"enabled"`; CreatedAt time.Time `json:"createdAt"` }
-type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"nodes"`; Inbounds []Inbound `json:"inbounds"`; Clients []Client `json:"clients"` }
+type Subscription struct { Token string `json:"token"`; Name string `json:"name"`; Content string `json:"content"`; CreatedAt time.Time `json:"createdAt"` }
+type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"nodes"`; Inbounds []Inbound `json:"inbounds"`; Clients []Client `json:"clients"`; Subscriptions []Subscription `json:"subscriptions,omitempty"` }
 
 type Store struct { mu sync.RWMutex; path string; state State }
 
@@ -29,6 +30,7 @@ func Open(path string) (*Store,error) {
 	if s.state.Nodes==nil{s.state.Nodes=[]Node{}}
 	if s.state.Inbounds==nil{s.state.Inbounds=[]Inbound{}}
 	if s.state.Clients==nil{s.state.Clients=[]Client{}}
+	if s.state.Subscriptions==nil{s.state.Subscriptions=[]Subscription{}}
 	return s,nil
 }
 
@@ -69,8 +71,10 @@ func cloneState(in State) State {
 	for i:=range out.Nodes{if in.Nodes[i].LastSeen!=nil{v:=*in.Nodes[i].LastSeen;out.Nodes[i].LastSeen=&v}}
 	out.Inbounds=append([]Inbound(nil),in.Inbounds...)
 	out.Clients=append([]Client(nil),in.Clients...)
+	out.Subscriptions=append([]Subscription(nil),in.Subscriptions...)
 	if out.Nodes==nil{out.Nodes=[]Node{}}
 	if out.Inbounds==nil{out.Inbounds=[]Inbound{}}
 	if out.Clients==nil{out.Clients=[]Client{}}
+	if out.Subscriptions==nil{out.Subscriptions=[]Subscription{}}
 	return out
 }

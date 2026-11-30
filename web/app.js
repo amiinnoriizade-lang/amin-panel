@@ -1,11 +1,11 @@
 const $=id=>document.getElementById(id);
 const protocolList=[["pptp","PPTP"],["l2tp-raw","L2TP RAW"],["l2tp","L2TP / IPsec"],["openvpn","OpenVPN"],["openconnect","OpenConnect"],["sstp","SSTP"],["ikev2","IKEv2 / IPsec"],["wg-c","WireGuard (kernel)"],["amneziawg","AmneziaWG"],["gre","GRE"],["mtproto","MTProto Proxy"],["ssh","SSH Tunnel"],["wireguard","WireGuard (Xray)"],["vless","VLESS"],["vmess","VMess"],["trojan","Trojan"],["shadowsocks","Shadowsocks"],["anytls","AnyTLS"],["tuic","TUIC"],["naive","Naive"],["hysteria","Hysteria"],["hysteria2","Hysteria 2"]];
-let page="overview",nodes=[],inbounds=[],clients=[],engineError="",clientError="";
+let page="overview",nodes=[],inbounds=[],clients=[],subscriptions=[],engineError="",clientError="";
 let activeNode=null,nodeCapabilities=null,nodeSystem=null,remoteInbounds=[];
-let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false;
+let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false,systemMetrics=null,worldMapUpdated=0;
 async function api(url,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};if(opts.method&&opts.method!=="GET")headers["X-AMIN-REQUEST"]="1";const r=await fetch(url,{...opts,headers,credentials:"same-origin"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"درخواست انجام نشد");return d}
 function showAuth(setup){$("auth").classList.remove("hidden");$("app").classList.add("hidden");$("auth-caption").textContent=setup?"ساخت حساب مدیر اصلی (حداقل ۱۲ نویسه برای رمز عبور)":"ورود به مرکز مدیریت شبکه";$("auth-submit").textContent=setup?"ساخت مدیر و ورود":"ورود امن";$("password").autocomplete=setup?"new-password":"current-password"}
-async function boot(){try{const s=await api("/api/v1/auth/status");if(!s.authenticated){showAuth(s.setupRequired);$("auth-form").dataset.setup=s.setupRequired?"1":"0";return} $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("admin-name").textContent=s.username||"مدیر";await loadAll();render();startLiveRefresh()}catch(e){showAuth(false);$("auth-error").textContent=e.message}}
+async function boot(){try{try{const health=await api("/api/v1/health");if($("version-label"))$("version-label").textContent="نسخه "+(health.version||"—")}catch{}const s=await api("/api/v1/auth/status");if(!s.authenticated){showAuth(s.setupRequired);$("auth-form").dataset.setup=s.setupRequired?"1":"0";return} $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("admin-name").textContent=s.username||"مدیر";await loadAll();render();startLiveRefresh()}catch(e){showAuth(false);$("auth-error").textContent=e.message}}
 $("auth-form").addEventListener("submit",async e=>{e.preventDefault();$("auth-error").textContent="";const body={username:$("username").value,password:$("password").value};try{await api($("auth-form").dataset.setup==="1"?"/api/v1/auth/setup":"/api/v1/auth/login",{method:"POST",body:JSON.stringify(body)});await boot()}catch(err){$("auth-error").textContent=err.message}});
 $("logout").addEventListener("click",async()=>{try{await api("/api/v1/auth/logout",{method:"POST",body:"{}"})}finally{showAuth(false)}});
 function updateTrafficSamples(rows){
@@ -26,7 +26,63 @@ function formatRate(value){
  while(n>=1024&&i<units.length-1){n/=1024;i++}
  return n.toFixed(i===0?0:1)+" "+units[i];
 }
-async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR")}
+function fmtBytes(n){if(!Number.isFinite(Number(n)))return "—";let v=Number(n),u=["B","KB","GB","TB"];let i=0;while(v>=1024&&i<u.length-1){v/=1024;i++}return (i===0?v.toFixed(0):v.toFixed(1))+" "+u[i]}
+function fmtUptime(n){n=Math.max(0,Number(n)||0);const d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60);return (d?d+" روز ":"")+(h+" ساعت "+m+" دقیقه")}
+function setMeter(id,pct){const el=$(id);if(!el)return;const bar=el.closest(".resource")?.querySelector(".meter i");if(bar)bar.style.width=Math.max(0,Math.min(100,Number(pct)||0))+"%"}
+async function updateSystemMetrics(){
+ try{
+  const m=await api("/api/v1/system/metrics"),ram=m.ram||{},disk=m.disk||{},loc=m.location||{},net=m.network||{};systemMetrics=m;
+  $("cpu-value").textContent=Number(m.cpu?.percent||0).toLocaleString("fa-IR")+"٪";
+  $("cpu-model").textContent=(m.cores||"—")+" هسته · "+(m.arch||"");
+  $("ram-value").textContent=Number(ram.percent||0).toLocaleString("fa-IR")+"٪";
+  $("ram-detail").textContent=fmtBytes(ram.usedBytes)+" مصرف از "+fmtBytes(ram.totalBytes);
+  $("disk-value").textContent=Number(disk.percent||0).toLocaleString("fa-IR")+"٪";
+  $("disk-detail").textContent=fmtBytes(disk.usedBytes)+" مصرف از "+fmtBytes(disk.totalBytes);
+  setMeter("cpu-value",m.cpu?.percent);setMeter("ram-value",ram.percent);setMeter("disk-value",disk.percent);
+  $("os-value").textContent=m.os||"—";$("kernel-value").textContent=m.kernel||"—";$("uptime-value").textContent=fmtUptime(m.uptimeSeconds);$("cores-value").textContent=String(m.cores||"—");
+  const city=loc.city||"",country=loc.country||"",code=String(loc.countryCode||"").toLowerCase();
+  const flag=loc.flag||"🏳️";
+  $("server-location").textContent=city||country||"موقعیت تنظیم نشده";
+  $("server-country").textContent=country||"موقعیت جغرافیایی در تنظیمات سرور مشخص نشده";
+  const flagEl=$("server-flag");if(flagEl)flagEl.textContent=flag;
+  const landmark={
+   nl:["https://images.unsplash.com/photo-1512470876302-972faa2aa9a4?auto=format&fit=crop&w=900&q=85","کانال‌های آمستردام · هلند"],
+   de:["https://images.unsplash.com/photo-1560969184-10fe8719e047?auto=format&fit=crop&w=900&q=85","دروازه براندنبورگ · آلمان"],
+   fr:["https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?auto=format&fit=crop&w=900&q=85","برج ایفل · فرانسه"],
+   us:["https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?auto=format&fit=crop&w=900&q=85","نیویورک · ایالات متحده"],
+   gb:["https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=900&q=85","لندن · بریتانیا"],
+   tr:["https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=900&q=85","استانبول · ترکیه"],
+   jp:["https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=900&q=85","کیوتو · ژاپن"],
+   sg:["https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=900&q=85","مارینا بی · سنگاپور"]
+  };
+  const place=landmark[code],photo=$("country-landmark"),caption=$("country-photo-caption");
+  if(place&&photo){photo.src=place[0];if(caption)caption.textContent=place[1];}
+  else if(caption)caption.textContent=country?("تصویر شاخص · "+country):"موقعیت کشور تنظیم نشده";
+  $("geo-city").textContent="شهر: "+(city||"تنظیم نشده");
+  $("geo-country").textContent="کشور: "+(country||"تنظیم نشده");
+  $("geo-flag").textContent="پرچم: "+(loc.flag||"—");
+  $("server-ip").textContent="IP: "+(loc.publicIP||"تنظیم نشده");
+  $("server-provider").textContent="ISP: "+(loc.provider||"تنظیم نشده");
+  const foot=document.querySelector(".traffic-foot");
+  if(foot){const spans=foot.querySelectorAll("span");if(spans[0])spans[0].innerHTML="دانلود <b>"+formatRate(net.rxBytesPerSecond)+"</b>";if(spans[1])spans[1].innerHTML="آپلود <b>"+formatRate(net.txBytesPerSecond)+"</b>";if(spans[2])spans[2].innerHTML="کل ورودی <b>"+fmtBytes(net.rxTotalBytes)+"</b>";}
+  const chartNote=document.querySelector(".traffic-lines b");if(chartNote)chartNote.textContent="نرخ واقعی کارت‌های شبکه · به‌روزرسانی هر ۵ ثانیه";
+  void refreshWorldMap();
+ }catch(e){const n=$("cpu-model");if(n)n.textContent="دریافت اطلاعات سیستم ناموفق بود"}
+}
+async function refreshWorldMap(){
+ const now=Date.now();if(now-worldMapUpdated<30000)return;worldMapUpdated=now;
+ const routes=$("world-routes"),pins=$("world-nodes");if(!routes||!pins)return;
+ routes.replaceChildren();pins.replaceChildren();
+ const svgNS="http://www.w3.org/2000/svg";
+ const point=(lat,lon)=>({x:450+(Number(lon)/180)*420,y:195-(Number(lat)/90)*175});
+ const addPin=(x,y,label,kind)=>{const circle=document.createElementNS(svgNS,"circle");circle.setAttribute("cx",x);circle.setAttribute("cy",y);circle.setAttribute("r",kind==="server"?10:7);circle.setAttribute("class",kind==="server"?"map-server-pin":"map-node-pin");const title=document.createElementNS(svgNS,"title");title.textContent=label;circle.append(title);pins.append(circle)};
+ try{const loc=systemMetrics?.location||{};let origin=null;
+ if(Number.isFinite(Number(loc.latitude))&&Number.isFinite(Number(loc.longitude))&&(Number(loc.latitude)!==0||Number(loc.longitude)!==0)){origin=point(loc.latitude,loc.longitude);addPin(origin.x,origin.y,"موقعیت سرور اصلی","server")}
+ const rows=await api("/api/v1/nodes/locations");
+ for(const node of rows||[]){const p=point(node.latitude,node.longitude);addPin(p.x,p.y,(node.name||"Node")+" · "+(node.city||node.country||node.address),"node");if(origin){const path=document.createElementNS(svgNS,"path");path.setAttribute("d","M "+origin.x+" "+origin.y+" Q "+((origin.x+p.x)/2)+" "+(Math.min(origin.y,p.y)-35)+" "+p.x+" "+p.y);path.setAttribute("class","map-route-live");routes.append(path)}}
+ }catch(e){worldMapUpdated=0}
+}
+async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR")}
 function startLiveRefresh(){
  if(pollTimer!==null)return;
  pollTimer=setInterval(async()=>{
@@ -39,23 +95,25 @@ function startLiveRefresh(){
 }
 function render(){
  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
- const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};
+ const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",subscriptions:"اشتراک‌ها",protocols:"پروتکل‌ها"};
  $("page-title").textContent=titles[page];
  $("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];
- $("add-action").classList.toggle("hidden",page==="overview"||page==="protocols"||(page==="nodes"&&!!activeNode));
+ $("add-action").classList.toggle("hidden",page==="overview"||page==="protocols"||page==="subscriptions"||(page==="nodes"&&!!activeNode));
  $("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";
  const notice=$("notice");
  notice.classList.toggle("hidden",!["overview","inbounds","nodes"].includes(page));
  if(page==="overview") notice.textContent="موتور VPN همراه AMIN PANEL نصب و به‌صورت سرویس مستقل مدیریت می‌شود؛ API مدیریتی آن فقط روی localhost در دسترس است و برای استفاده نیازی به نصب پنل دیگری نیست. آزمون اتصال واقعی همه پروتکل‌ها و کنترل کامل نودهای راه دور هنوز تکمیل نشده است.";
  else if(page==="inbounds") notice.textContent="عملیات اینباندها مستقیماً از طریق API موتور همراه AMIN PANEL انجام می‌شود. تغییر پروتکل یک Inbound به‌صورت درجا مجاز نیست؛ برای تغییر پروتکل باید آن را حذف و دوباره ایجاد کنید.";
- else if(page==="nodes") notice.textContent="نودهای دارای Agent معتبر اکنون از داخل پنل قابلیت مشاهده سلامت، مشخصات سیستم، فهرست و ساخت/حذف Inbound و ساخت/حذف کاربران پایه VLESS، VMess، Trojan و Shadowsocks را دارند. سهمیه و انقضا، QR/لینک، آمار ترافیک هر کاربر، و نصب/جفت‌سازی خودکار Agent هنوز تکمیل نشده است.";
+ else if(page==="nodes") notice.textContent="نودهای ثبت‌شده پس از دریافت موقعیت IP عمومی روی نقشه جهان نمایش داده می‌شوند. مدیریت Agent و قابلیت‌های راه‌دور به وضعیت اتصال واقعی Agent وابسته است.";
  $("protocol-grid").classList.toggle("hidden",page!=="protocols");
- $("view").classList.toggle("hidden",page==="protocols");
+ $("view").classList.toggle("hidden",page==="protocols"||page==="overview");
+ document.querySelectorAll(".hero,.stats,.dashboard-grid").forEach(el=>el.classList.toggle("hidden",page!=="overview"));
  if(page==="protocols"){renderProtocols();return}
+ if(page==="overview")return;
  if(page==="nodes")renderNodes();
  else if(page==="inbounds")renderEngineInbounds();
  else if(page==="clients")renderEngineClients();
- else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]]);
+ else if(page==="subscriptions")renderSubscriptions();
 }
 function renderNodes(){
  if(activeNode){renderNodeInbounds();return}
@@ -168,7 +226,7 @@ function renderEngineInbounds(){
   const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>openInboundEditor(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("اینباند واقعی حذف شود؟"))return;try{await api("/api/v1/engine/inbounds/"+x.id,{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
-  td.append(edit,del);tr.append(td);b.append(tr);
+  td.append(edit,del);tr.append(td);
  });
  t.append(b);wrap.append(t);
 }
@@ -313,6 +371,56 @@ function openClientEditor({inboundId,protocol,identity,raw,email}){
  };
 }
 function editEngineClient(x){openClientEditor(x)}
+function connectionConfig(x){
+ const inbound=inbounds.find(v=>Number(v.id)===Number(x.inboundId));if(!inbound)return "";
+ const pageHost=String(window.location.hostname||"").trim();
+ const metricHost=String(systemMetrics?.location?.publicIP||systemMetrics?.location?.publicIp||systemMetrics?.location?.ip||"").trim();
+ const isLoopback=h=>!h||h==="localhost"||h==="0.0.0.0"||h==="::1"||h==="127.0.0.1";
+ const host=!isLoopback(pageHost)?pageHost:(!isLoopback(metricHost)?metricHost:"");
+ if(!host)return "";
+ const port=Number(inbound.port),protocol=String(x.protocol||"").toLowerCase(),email=String(x.email||x.username||"user");
+ const stream=parseEngineJSON(inbound.streamSettings,{}),network=stream.network||"tcp",security=stream.security||"none";
+ const params=new URLSearchParams();params.set("type",network);
+ let sni="",path="",service="",fp="chrome";
+ if(security==="tls"){const tls=stream.tlsSettings||{};sni=tls.serverName||host;fp=tls.fingerprint||"chrome";if(tls.alpn)params.set("alpn",Array.isArray(tls.alpn)?tls.alpn.join(","):tls.alpn)}
+ if(security==="reality"){const r=stream.realitySettings||{};sni=r.serverName||host;fp=r.fingerprint||"chrome";if(r.publicKey||r.settings?.publicKey)params.set("pbk",r.publicKey||r.settings.publicKey);if(r.shortId)params.set("sid",r.shortId);if(r.spiderX)params.set("spx",r.spiderX)}
+ if(network==="ws"){const ws=stream.wsSettings||{};path=ws.path||"/";if(ws.headers?.Host)params.set("host",ws.headers.Host)}
+ if(network==="grpc"){service=stream.grpcSettings?.serviceName||"";if(service)params.set("serviceName",service)}
+ if(security!=="none"&&sni)params.set("sni",sni);if(security!=="none")params.set("fp",fp);if(security!=="none")params.set("security",security);
+ if(path)params.set("path",path);
+ const id=String(x.identity||"");
+ if(protocol==="vless")return "vless://"+encodeURIComponent(id)+"@"+host+":"+port+"?"+params.toString()+"#"+encodeURIComponent(email);
+ if(protocol==="trojan")return "trojan://"+encodeURIComponent(id)+"@"+host+":"+port+"?"+params.toString()+"#"+encodeURIComponent(email);
+ if(protocol==="vmess"){
+  const cfg={v:"2",ps:email,add:host,port:String(port),id,aid:"0",scy:"auto",net:network,type:"none",host:"",path:"",tls:security==="tls"?"tls":""};
+  if(network==="ws"){cfg.host=stream.wsSettings?.headers?.Host||"";cfg.path=stream.wsSettings?.path||"/"}
+  if(security==="tls")cfg.sni=sni;
+  return "vmess://"+btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
+ }
+ if(protocol==="shadowsocks"){
+  const settings=parseEngineJSON(inbound.settings,{}),method=x.raw?.method||settings.method||"chacha20-ietf-poly1305",password=x.raw?.password||id;
+  return "ss://"+btoa(unescape(encodeURIComponent(method+":"+password)))+"@"+host+":"+port+"?"+params.toString()+"#"+encodeURIComponent(email);
+ }
+ if(protocol==="anytls"){
+  const password=x.raw?.password||id;if(!password)return "";
+  const sni=stream.tlsSettings?.serverName||stream.realitySettings?.serverName||host;
+  const q=new URLSearchParams({security:"tls",sni});return "anytls://"+encodeURIComponent(password)+"@"+host+":"+port+"?"+q.toString()+"#"+encodeURIComponent(email);
+ }
+ if(protocol==="hysteria"||protocol==="hysteria2"){
+  const settings=parseEngineJSON(inbound.settings,{}),password=x.raw?.password||id;if(!password)return "";
+  const q=new URLSearchParams();const sni=stream.tlsSettings?.serverName||stream.realitySettings?.serverName||host;
+  if(sni)q.set("sni",sni);q.set("insecure","0");
+  if(settings.obfs)q.set("obfs",settings.obfs);if(settings.obfsPassword)q.set("obfs-password",settings.obfsPassword);
+  return "hysteria2://"+encodeURIComponent(password)+"@"+host+":"+port+"/?"+q.toString()+"#"+encodeURIComponent(email);
+ }
+ if(protocol==="tuic"){
+  const uuid=x.raw?.uuid||id,password=x.raw?.password||id;if(!uuid||!password)return "";
+  const settings=parseEngineJSON(inbound.settings,{}),q=new URLSearchParams({congestion_control:settings.congestionControl||"cubic",udp_relay_mode:"native",alpn:"h3"});
+  const sni=stream.tlsSettings?.serverName||host;if(sni)q.set("sni",sni);
+  return "tuic://"+encodeURIComponent(uuid)+":"+encodeURIComponent(password)+"@"+host+":"+port+"?"+q.toString()+"#"+encodeURIComponent(email);
+ }
+ return "";
+}
 function renderEngineClients(){
  const wrap=$("view");wrap.replaceChildren();
  if(clientError){const p=document.createElement("div");p.className="empty";p.textContent="دریافت کاربران از موتور VPN ممکن نیست: "+clientError;wrap.append(p);return}
@@ -326,14 +434,111 @@ function renderEngineClients(){
   const used=Number(x.up||0)+Number(x.down||0);
   const lastSeen=Number(x.lastOnline)>0?new Date(Number(x.lastOnline)*1000).toLocaleString("fa-IR"):"—";
   [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":x.online===true?"آنلاین":x.online===false?"آفلاین":"نامشخص",lastSeen,(()=>{const s=liveSpeeds.get(String(x.inboundId)+":"+String(x.identity));return s?"↑ "+formatRate(s.up)+"  ↓ "+formatRate(s.down):"در حال نمونه‌گیری"})(),(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
-  const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
+  const td=document.createElement("td"),share=document.createElement("button"),edit=document.createElement("button"),del=document.createElement("button");
+  share.textContent="کد اتصال / QR";share.addEventListener("click",()=>{const cfg=connectionConfig(x);if(!cfg){alert("برای این پروتکل یا تنظیمات فعلی، لینک استاندارد قابل تولید نیست. تنظیمات TLS/Reality و شناسه را بررسی کنید.");return}showConnectionDialog(cfg,x.email||x.username||"کاربر")});
+  const sub=document.createElement("button");sub.textContent="ساخت اشتراک";sub.addEventListener("click",()=>createSubscription(x));
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>editEngineClient(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("کاربر "+(x.email||x.identity)+" از اینباند حذف شود؟"))return;try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
-  td.append(edit,del);tr.append(td);b.append(tr);
+  td.append(share,sub,edit,del);tr.append(td);b.append(tr);
  });
  t.append(b);wrap.append(t);
 }
-function renderProtocols(){const root=$("protocol-grid");root.replaceChildren();protocolList.forEach(([id,name])=>{const c=document.createElement("article");c.className="protocol";const b=document.createElement("b");b.textContent=name;const s=document.createElement("small");s.textContent="در انتظار تکمیل اتصال عملیاتی";const p=document.createElement("p");p.textContent="موتور اصلی این پروتکل در کد منبع متصل شده است؛ فعال‌سازی نهایی از طریق نصب موتور و تست اتصال واقعی انجام می‌شود.";c.append(b,s,p);root.append(c)})}
+async function copyText(text){
+ try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return true}}catch{}
+ const area=document.createElement("textarea");area.value=text;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();let ok=false;try{ok=document.execCommand("copy")}catch{}area.remove();return ok;
+}
+function showConnectionDialog(config,label){
+ $("modal-title").textContent="کد اتصال · "+label;
+ $("data-form").innerHTML='<div class="share-dialog"><div id="connection-qr" class="qr-box"></div><label class="field">لینک اتصال<textarea id="connection-value" rows="4" readonly></textarea></label><div class="share-actions"><button type="button" class="primary" id="copy-connection">کپی لینک</button><button type="button" id="close-share">بستن</button></div><p class="muted">QR به‌صورت محلی در مرورگر ساخته می‌شود؛ لینک اتصال به سرویس ثالث ارسال نمی‌شود.</p></div>';
+ $("data-form").onsubmit=e=>e.preventDefault();$("connection-value").value=config;$("modal").classList.remove("hidden");
+ if(typeof QRCode==="function")new QRCode($("connection-qr"),{text:config,width:220,height:220,colorDark:"#061126",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});
+ else $("connection-qr").textContent="کتابخانه QR بارگذاری نشد";
+ $("copy-connection").onclick=async()=>{const ok=await copyText(config);$("copy-connection").textContent=ok?"کپی شد":"کپی نشد؛ متن را دستی انتخاب کنید"};
+ $("close-share").onclick=()=>$("modal").classList.add("hidden");
+}
+async function createSubscription(x){
+ const config=connectionConfig(x);if(!config){alert("برای این کاربر لینک قابل اشتراک‌سازی تولید نشد؛ ابتدا تنظیمات پروتکل را بررسی کنید.");return}
+ const name=String(x.email||x.username||"AMIN VPN user");
+ try{
+  const content=btoa(unescape(encodeURIComponent(config)));
+  const result=await api("/api/v1/subscriptions",{method:"POST",body:JSON.stringify({name,content})});
+  const url=window.location.origin+"/sub/"+result.token;
+  $("modal-title").textContent="اشتراک ساخته شد · "+name;
+  $("data-form").innerHTML='<div class="share-dialog"><div id="subscription-qr" class="qr-box"></div><label class="field">آدرس اشتراک<textarea id="subscription-value" rows="3" readonly></textarea></label><div class="share-actions"><button type="button" class="primary" id="copy-subscription">کپی آدرس</button><button type="button" id="close-subscription">بستن</button></div><p class="muted">این آدرس فقط تنظیمات همین کاربر را منتشر می‌کند. آن را محرمانه نگه دارید.</p></div>';
+  $("data-form").onsubmit=e=>e.preventDefault();$("subscription-value").value=url;$("modal").classList.remove("hidden");
+  if(typeof QRCode==="function")new QRCode($("subscription-qr"),{text:url,width:220,height:220,colorDark:"#061126",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});
+  $("copy-subscription").onclick=async()=>{const ok=await copyText(url);$("copy-subscription").textContent=ok?"کپی شد":"کپی نشد؛ آدرس را دستی انتخاب کنید"};
+  $("close-subscription").onclick=()=>$("modal").classList.add("hidden");
+ }catch(e){alert("ساخت اشتراک ناموفق بود: "+e.message)}
+}
+async function renderSubscriptions(){
+ const wrap=$("view");wrap.replaceChildren();wrap.classList.add("subscriptions-view");
+ let list=[];
+ try{list=await api("/api/v1/subscriptions");subscriptions=Array.isArray(list)?list:[]}catch(e){
+  const p=document.createElement("div");p.className="empty subscription-empty";p.textContent="دریافت اشتراک‌ها ناموفق بود: "+e.message;wrap.append(p);return
+ }
+ const head=document.createElement("section");head.className="subscription-hero";
+ const intro=document.createElement("div");intro.className="subscription-intro";
+ const eyebrow=document.createElement("small");eyebrow.textContent="AMIN SECURE ACCESS";
+ const title=document.createElement("h2");title.textContent="مرکز اشتراک‌های امن";
+ const desc=document.createElement("p");desc.textContent="لینک‌های اتصال کاربران را مدیریت، کپی و به‌صورت QR به اشتراک بگذارید.";
+ intro.append(eyebrow,title,desc);
+ const count=document.createElement("div");count.className="subscription-total";
+ const num=document.createElement("strong");num.textContent=String(subscriptions.length).replace(/\\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+ const cap=document.createElement("span");cap.textContent="اشتراک فعال";
+ count.append(num,cap);head.append(intro,count);wrap.append(head);
+ const tools=document.createElement("div");tools.className="subscription-toolbar";
+ const label=document.createElement("div");label.innerHTML="<b>اشتراک‌های شما</b><small>مدیریت دسترسی و لینک‌های اتصال</small>";
+ const refresh=document.createElement("button");refresh.className="secondary";refresh.textContent="↻ تازه‌سازی";refresh.onclick=()=>renderSubscriptions();
+ tools.append(label,refresh);wrap.append(tools);
+ if(!subscriptions.length){const empty=document.createElement("div");empty.className="empty subscription-empty";empty.textContent="هنوز اشتراکی ساخته نشده است. از بخش کاربران، «ساخت اشتراک» را انتخاب کنید.";wrap.append(empty);return}
+ const grid=document.createElement("div");grid.className="subscription-grid";
+ subscriptions.forEach(sub=>{
+  const url=window.location.origin+"/sub/"+encodeURIComponent(sub.token);
+  const card=document.createElement("article");card.className="subscription-card";
+  const top=document.createElement("div");top.className="subscription-card-top";
+  const icon=document.createElement("span");icon.className="subscription-icon";icon.textContent="▣";
+  const meta=document.createElement("div");meta.className="subscription-meta";
+  const name=document.createElement("h3");name.textContent=sub.name||"اشتراک بدون نام";
+  const date=document.createElement("small");date.textContent="ایجاد شده · "+(sub.createdAt?new Date(sub.createdAt).toLocaleString("fa-IR"):"—");
+  meta.append(name,date);const status=document.createElement("span");status.className="subscription-status";status.textContent="آماده اتصال";
+  top.append(icon,meta,status);
+  const linkbox=document.createElement("div");linkbox.className="subscription-link";
+  const linklabel=document.createElement("small");linklabel.textContent="آدرس اختصاصی اشتراک";
+  const link=document.createElement("code");link.textContent=url;link.dir="ltr";
+  linkbox.append(linklabel,link);
+  const actions=document.createElement("div");actions.className="subscription-actions";
+  const copy=document.createElement("button");copy.className="primary";copy.textContent="کپی لینک";copy.onclick=async()=>{const ok=await copyText(url);copy.textContent=ok?"✓ کپی شد":"کپی ناموفق";setTimeout(()=>copy.textContent="کپی لینک",1600)};
+  const qr=document.createElement("button");qr.className="secondary";qr.textContent="نمایش QR";qr.onclick=()=>showConnectionDialog(url,"آدرس اشتراک "+(sub.name||""));
+  const del=document.createElement("button");del.className="danger";del.textContent="لغو دسترسی";del.onclick=async()=>{if(!confirm("این آدرس اشتراک باطل شود؟"))return;del.disabled=true;try{await api("/api/v1/subscriptions/"+encodeURIComponent(sub.token),{method:"DELETE",body:"{}"});await renderSubscriptions()}catch(e){alert(e.message);del.disabled=false}};
+  actions.append(copy,qr,del);card.append(top,linkbox,actions);grid.append(card)
+ });
+ wrap.append(grid)
+}
+function renderProtocols(){
+ const root=$("protocol-grid");root.replaceChildren();
+ const xray=new Set(["vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria2"]);
+ const groups=[
+  {title:"Xray Core · پروتکل‌های مبتنی بر هسته",note:"اینباندها از مسیر موتور Xray ساخته می‌شوند؛ پشتیبانی نهایی هر ترکیب انتقال و امنیت باید روی سرور آزموده شود.",items:protocolList.filter(([id])=>xray.has(id)),state:"اتصال موتور موجود · آزمون عملیاتی لازم"},
+  {title:"پروتکل‌های شبکه و تونل",note:"این موارد در فهرست قابلیت‌های هدف AMIN PANEL هستند؛ آداپتور مستقل و چرخه ساخت، حذف و تولید تنظیمات آن‌ها هنوز باید تکمیل شود.",items:protocolList.filter(([id])=>!xray.has(id)),state:"در صف پیاده‌سازی آداپتور"}
+ ];
+ groups.forEach((group,index)=>{
+  const section=document.createElement("section");section.className="protocol-group";
+  const head=document.createElement("div");head.className="protocol-group-head";
+  const title=document.createElement("h3");title.textContent=group.title;
+  const note=document.createElement("p");note.textContent=group.note;head.append(title,note);section.append(head);
+  const grid=document.createElement("div");grid.className="protocol-cards";
+  group.items.forEach(([id,name])=>{
+   const card=document.createElement("article");card.className="protocol protocol-detail "+(index===0?"protocol-xray":"protocol-pending");
+   const icon=document.createElement("span");icon.className="protocol-symbol";icon.textContent=name.slice(0,2).toUpperCase();
+   const label=document.createElement("b");label.textContent=name;
+   const state=document.createElement("small");state.className="protocol-state";state.textContent=group.state;
+   const code=document.createElement("code");code.textContent=id.toUpperCase();
+   card.append(icon,label,state,code);grid.append(card)
+  });
+  section.append(grid);root.append(section)
+ })
+}
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;activeNode=null;render()}));
 $("add-action").addEventListener("click",()=>openForm(page));
 function field(label,name,type="text",required=true,extra=""){return '<label class="field">'+label+'<input name="'+name+'" type="'+type+'" '+(required?"required":"")+' '+extra+'></label>'}
@@ -365,12 +570,12 @@ function openForm(kind){
   html=field("نام نمایشی نود","name")+field("IP عمومی / نمایشی نود","address")+field("آدرس اتصال Agent (برای تونل SSH مثلاً 127.0.0.1)","agentAddress","text",false,'placeholder="خالی = همان IP نود"')+field("پورت Agent","agentPort","number",true,'value="8787" min="1" max="65535"')+field("توکن امن Agent (حداقل ۳۲ نویسه)","agentToken","password",true,'minlength="32" autocomplete="new-password"')+'<label class="field check-field"><input name="agentTLS" type="checkbox"> اتصال Agent با HTTPS</label><p class="muted">HTTP فقط برای IP خصوصی یا localhost مجاز است. برای نود عمومی از HTTPS با گواهی معتبر استفاده کن.</p>';
  }else{
   const opts=protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("");
-  html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<label class="field">تنظیمات پروتکل (JSON)<textarea name="settings" rows="7"></textarea></label><label class="field">تنظیمات انتقال / TLS / Reality (JSON)<textarea name="streamSettings" rows="7"></textarea></label><label class="field">تنظیمات Sniffing (JSON)<textarea name="sniffing" rows="4"></textarea></label><p class="muted">برای VLESS، VMess، Trojan، Shadowsocks، AnyTLS و TUIC پیش‌فرض معتبر اولیه بارگذاری می‌شود. برای TLS، Reality، gRPC، WebSocket و پروتکل‌های پیشرفته، streamSettings را متناسب با سرور تنظیم کن.</p>';
+  html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<div class="form-grid"><label class="field">انتقال<select name="transport"><option value="tcp">TCP</option><option value="ws">WebSocket</option><option value="grpc">gRPC</option></select></label><label class="field">امنیت اتصال<select name="security"><option value="none">بدون TLS</option><option value="tls">TLS</option><option value="reality">Reality</option></select></label></div>'+field("SNI / دامنه","serverName","text",false)+field("مسیر WebSocket","wsPath","text",false,'value="/"')+field("Host Header","wsHost","text",false)+field("نام سرویس gRPC","serviceName","text",false)+field("Fingerprint","fingerprint","text",false,'value="chrome"')+field("Reality Public Key","publicKey","text",false)+field("Reality Short ID","shortId","text",false)+field("TLS Certificate File","certificateFile","text",false)+field("TLS Key File","keyFile","text",false)+field("Reality Private Key","privateKey","text",false)+'<details class="advanced-json"><summary>تنظیمات پیشرفته JSON (اختیاری)</summary><label class="field">Settings JSON<textarea name="settings" rows="5"></textarea></label><label class="field">Stream Settings JSON<textarea name="streamSettings" rows="5"></textarea></label><label class="field">Sniffing JSON<textarea name="sniffing" rows="3"></textarea></label></details><p class="muted">فرم ساده تنظیمات متداول را می‌سازد. برای TLS باید مسیر گواهی و کلید معتبر وارد شود؛ برای Reality کلید خصوصی سرور لازم است. پیش از استفاده، پورت و فایروال سرور را بررسی کن.</p>';
  }
  $("data-form").innerHTML=html+'<button class="primary" type="submit">ذخیره اطلاعات</button>';
  if(kind==="inbounds"){
   const protocolPicker=$("data-form").elements.protocol;
-  const applyDefaults=()=>{const d=inboundDefaults(protocolPicker.value);$("data-form").elements.settings.value=JSON.stringify(d.settings,null,2);$("data-form").elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);$("data-form").elements.sniffing.value=JSON.stringify(d.sniffing,null,2)};
+  const form=$("data-form");const applyDefaults=()=>{const d=inboundDefaults(protocolPicker.value);form.elements.settings.value=JSON.stringify(d.settings,null,2);form.elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);form.elements.sniffing.value=JSON.stringify(d.sniffing,null,2)};
   protocolPicker.addEventListener("change",applyDefaults);applyDefaults();
  }
  if(kind==="clients"){
@@ -402,7 +607,15 @@ function openForm(kind){
    obj.inboundId=Number(obj.inboundId);
   }else{
    obj.port=Number(obj.port);obj.enabled=true;
-   try{obj.settings=JSON.parse(obj.settings||"{}");obj.streamSettings=JSON.parse(obj.streamSettings||"{}");obj.sniffing=JSON.parse(obj.sniffing||"{}")}catch{$("modal-error").textContent="یکی از بخش‌های JSON تنظیمات معتبر نیست";return}
+   try{
+    obj.settings=JSON.parse(obj.settings||"{}");obj.streamSettings=JSON.parse(obj.streamSettings||"{}");obj.sniffing=JSON.parse(obj.sniffing||"{}");
+    const transport=obj.transport||"tcp",security=obj.security||"none",stream={network:transport,security};
+    if(transport==="ws")stream.wsSettings={path:obj.wsPath||"/",headers:obj.wsHost?{Host:obj.wsHost}:{}};
+    if(transport==="grpc")stream.grpcSettings={serviceName:obj.serviceName||"",multiMode:false};
+    if(security==="tls"){if(!obj.serverName||!obj.certificateFile||!obj.keyFile)throw Error("برای TLS دامنه، مسیر Certificate و مسیر Key الزامی است");stream.tlsSettings={serverName:obj.serverName,fingerprint:obj.fingerprint||"chrome",certificates:[{certificateFile:obj.certificateFile,keyFile:obj.keyFile}]};}
+    if(security==="reality"){if(!obj.serverName||!obj.privateKey)throw Error("برای Reality دامنه و Private Key الزامی است");stream.realitySettings={show:false,dest:obj.serverName+":443",xver:0,serverNames:[obj.serverName],privateKey:obj.privateKey,shortIds:obj.shortId?[obj.shortId]:[""],publicKey:obj.publicKey||""};}
+    obj.streamSettings=stream;
+   }catch(err){$("modal-error").textContent=err.message||"تنظیمات JSON معتبر نیست";return}
   }
   try{
    const url=kind==="nodes"?"/api/v1/nodes":kind==="clients"?"/api/v1/engine/clients":"/api/v1/engine/inbounds";
@@ -413,4 +626,5 @@ function openForm(kind){
  };
 }
 $("modal-close").addEventListener("click",()=>$("modal").classList.add("hidden"));$("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.add("hidden")});
+const clockNode=$("clock");if(clockNode){const tick=()=>{clockNode.textContent=new Date().toLocaleTimeString("fa-IR",{hour12:false})};tick();setInterval(tick,1000)}
 boot();
