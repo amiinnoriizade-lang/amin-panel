@@ -1,0 +1,36 @@
+name: VPN engine integration build
+on:
+  push:
+    branches: ["integration/real-vpn-engine"]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  engine-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.2'
+          cache-dependency-path: engine/amin-vpn-engine/go.sum
+      - name: Verify pinned engine source
+        run: |
+          test -f engine/amin-vpn-engine/go.mod
+          test -f engine/amin-vpn-engine/LICENSE
+          git -C engine/amin-vpn-engine rev-parse HEAD
+      - name: Compile real VPN engine
+        working-directory: engine/amin-vpn-engine
+        run: |
+          mkdir -p ../../dist
+          go build -trimpath -o ../../dist/amin-vpn-engine .
+      - name: Upload engine build
+        uses: actions/upload-artifact@v4
+        with:
+          name: amin-vpn-engine-ubuntu-amd64
+          path: dist/amin-vpn-engine
+          if-no-files-found: error
