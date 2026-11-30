@@ -2,26 +2,52 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080b16"><title>AMIN PANEL</title>
+<meta name="theme-color" content="#050817"><title>AMIN PANEL · Command Center</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="lightning lightning-one"></div><div class="lightning lightning-two"></div>
-<div id="auth" class="auth-screen"><div class="auth-card"><div class="logo-mark">A</div><p class="eyebrow">NEXT-GEN NETWORK CONTROL</p><h1>AMIN <span>PANEL</span></h1><p id="auth-caption" class="muted">ورود به مرکز مدیریت شبکه</p><form id="auth-form"><label>نام کاربری<input id="username" autocomplete="username" required minlength="3"></label><label>رمز عبور<input id="password" type="password" autocomplete="current-password" required minlength="12"></label><button class="primary" id="auth-submit">ورود امن</button><p id="auth-error" class="error"></p></form><small>اتصال امن · کنترل متمرکز سرورها</small></div></div>
+<div class="ambient ambient-a"></div><div class="ambient ambient-b"></div><div class="ambient ambient-c"></div>
+<div id="auth" class="auth-screen"><div class="auth-card"><div class="logo-mark"><img src="/assets/amin-mark.svg" alt="AMIN"></div><p class="eyebrow">NEXT-GEN NETWORK CONTROL</p><h1>AMIN <span>PANEL</span></h1><p id="auth-caption" class="muted">ورود به مرکز مدیریت شبکه</p><form id="auth-form"><label>نام کاربری<input id="username" autocomplete="username" required minlength="3"></label><label>رمز عبور<input id="password" type="password" autocomplete="current-password" required minlength="12"></label><button class="primary" id="auth-submit">ورود امن</button><p id="auth-error" class="error"></p></form><small>اتصال امن · کنترل متمرکز سرورها</small></div></div>
 <div id="app" class="app hidden">
-<aside class="sidebar"><div class="brand"><div class="logo-mark small">A</div><div><b>AMIN <span>PANEL</span></b><small>NETWORK CONTROL</small></div></div>
-<div class="side-label">مدیریت</div><button class="nav active" data-page="overview"><i>◈</i> نمای کلی</button><button class="nav" data-page="nodes"><i>⌘</i> سرورها و نودها</button><button class="nav" data-page="inbounds"><i>⇄</i> اینباندها</button><button class="nav" data-page="clients"><i>♙</i> کاربران</button>
-<div class="side-label">سیستم</div><button class="nav" data-page="protocols"><i>⌁</i> پروتکل‌ها</button><div class="sidebar-bottom"><span class="pulse"></span><span>هسته پنل فعال است</span><button id="logout">خروج</button></div></aside>
-<main class="main"><header class="topbar"><div><span class="crumb">AMIN PANEL</span><b id="page-title">نمای کلی</b></div><div class="top-actions"><span class="version">نسخه 0.2.0</span><span class="admin-chip" id="admin-name">مدیر</span></div></header>
-<section class="content">
-<div class="welcome"><div><p class="eyebrow">CONTROL YOUR NETWORK</p><h1>شبکه‌ات را <span>هوشمندانه</span> مدیریت کن.</h1><p>مدیریت یکپارچه نودها، سرویس‌ها و دسترسی کاربران در یک محیط مستقل.</p></div><div class="electric-orb"><div>AMIN<small>CORE</small></div></div></div>
-<div class="stats"><article class="stat cyan"><span>نودهای ثبت‌شده</span><strong id="node-count">۰</strong><small>سرورهای متصل و قابل مدیریت</small></article><article class="stat violet"><span>اینباندها</span><strong id="inbound-count">۰</strong><small>سرویس‌های تعریف‌شده</small></article><article class="stat pink"><span>کاربران</span><strong id="client-count">۰</strong><small>حساب‌های ثبت‌شده</small></article><article class="stat green"><span>آداپتورهای فعال</span><strong>۰</strong><small>تا زمان تست واقعی پروتکل‌ها</small></article></div>
-<div class="page-head"><div><p class="eyebrow">MANAGEMENT CONSOLE</p><h2 id="section-title">مدیریت شبکه</h2></div><button id="add-action" class="primary">＋ افزودن نود</button></div>
-<div id="notice" class="notice"><b>وضعیت موتور:</b> موتور VPN همراه خود AMIN PANEL نصب و به‌صورت سرویس مستقل مدیریت می‌شود؛ API مدیریتی آن فقط روی localhost در دسترس است و نیازی به نصب پنل دیگری نیست. کنترل کامل نودهای راه دور و آزمون اتصال همه پروتکل‌ها همچنان در حال تکمیل است.</div>
-<div id="view" class="table-wrap"></div>
-<div id="protocol-grid" class="protocol-grid hidden"></div>
-</section><footer>AMIN PANEL <span>طراحی و توسعه مستقل · Neon Electric Interface</span></footer></main>
-</div>
+<aside class="sidebar">
+ <div class="brand"><div class="logo-mark small"><img src="/assets/amin-mark.svg" alt="AMIN"></div><div><b>AMIN <span>PANEL</span></b><small>POWER BEYOND LIMITS</small></div></div>
+ <div class="side-label">مرکز مدیریت</div>
+ <button class="nav active" data-page="overview"><i>⌂</i> داشبورد</button><button class="nav" data-page="nodes"><i>▤</i> سرورها و نودها</button><button class="nav" data-page="inbounds"><i>⇄</i> اینباندها</button><button class="nav" data-page="clients"><i>♙</i> کاربران</button><button class="nav" data-page="subscriptions"><i>▣</i> اشتراک‌ها</button>
+ <div class="side-label">شبکه و سیستم</div><button class="nav" data-page="protocols"><i>⬡</i> پروتکل‌ها</button>
+ <div class="sidebar-bottom"><span class="pulse"></span><span>هسته پنل فعال است</span><button id="logout">خروج</button></div>
+</aside>
+<main class="main">
+ <header class="topbar"><div class="top-left"><span class="live-pill"><i></i> پنل آنلاین</span><span class="crumb">AMIN NETWORK COMMAND CENTER</span><b id="page-title">داشبورد فرماندهی</b></div><div class="top-actions"><span class="clock" id="clock">--:--:--</span><span class="version">نسخه در حال اجرا</span><span class="admin-chip" id="admin-name">مدیر</span></div></header>
+ <section class="content">
+  <section class="hero">
+   <div class="hero-copy"><p class="eyebrow">WELCOME TO AMIN COMMAND CENTER</p><h1>شبکه‌ات را <span>فراتر از محدودیت‌ها</span> مدیریت کن.</h1><p>کنترل یکپارچه سرورها، سرویس‌ها و کاربران در یک مرکز فرماندهی.</p><div class="hero-tags"><span>LIVE MONITORING</span><span>RGB NEON UI</span><span>SECURE CONTROL</span></div></div>
+   <div class="hero-character" aria-label="تصویر اپراتور سایبر AMIN PANEL"><div class="character-aura"></div><img class="hero-character-image" src="/assets/amin-hero.svg" alt="اپراتور نئونی AMIN PANEL"><div class="character-bolt">ϟ</div><div class="character-signature">AMIN <b>PANEL</b><small>POWER BEYOND LIMITS</small></div></div>
+   <div class="hero-location"><small>SERVER LOCATION · LIVE</small><div class="location-title"><span class="pin">⌖</span><div><strong id="server-location">موقعیت سرور</strong><span id="server-country">در انتظار اطلاعات موقعیت سرور</span></div></div><div class="country-photo"><img id="country-landmark" alt="تصویر شاخص کشور سرور" ><span id="country-photo-caption">تصویر شاخص کشور</span></div><div class="location-meta"><span id="server-flag">🏳️</span><span id="server-ip">IP: —</span><span id="server-provider">ISP: —</span></div></div>
+  </section>
+  <div class="stats">
+   <article class="stat green"><div class="stat-icon">♟</div><span>کاربران ثبت‌شده</span><strong id="client-count">۰</strong><small>حساب‌های ثبت‌شده در موتور</small><div class="stat-spark"></div></article>
+   <article class="stat cyan"><div class="stat-icon">⇄</div><span>اینباندهای فعال</span><strong id="inbound-count">۰</strong><small>سرویس‌های واقعی VPN</small><div class="stat-spark"></div></article>
+   <article class="stat violet"><div class="stat-icon">▤</div><span>نودهای ثبت‌شده</span><strong id="node-count">۰</strong><small>سرورهای تعریف‌شده</small><div class="stat-spark"></div></article>
+   <article class="stat gold"><div class="stat-icon">ϟ</div><span>آداپتورهای تأییدشده</span><strong>—</strong><small>تا زمان آزمون عملیاتی</small><div class="stat-spark"></div></article>
+  </div>
+  <div class="dashboard-grid">
+   <section class="panel server-panel"><div class="panel-heading"><div><small>SERVER TELEMETRY</small><h2>مشخصات و منابع سرور</h2></div><span class="live-dot">● LIVE</span></div>
+    <div class="resource-grid">
+     <article class="resource cpu"><div class="resource-icon">CPU</div><span>پردازنده</span><strong id="cpu-value">—</strong><small id="cpu-model">اطلاعات سخت‌افزار در انتظار API</small><div class="meter"><i></i></div></article>
+     <article class="resource ram"><div class="resource-icon">RAM</div><span>حافظه RAM</span><strong id="ram-value">—</strong><small id="ram-detail">کل / مصرف‌شده —</small><div class="meter"><i></i></div></article>
+     <article class="resource disk"><div class="resource-icon">▤</div><span>فضای دیسک</span><strong id="disk-value">—</strong><small id="disk-detail">کل / مصرف‌شده —</small><div class="meter"><i></i></div></article>
+    </div>
+    <div class="server-facts"><div><small>سیستم‌عامل</small><b id="os-value">—</b></div><div><small>Kernel</small><b id="kernel-value">—</b></div><div><small>مدت روشن بودن</small><b id="uptime-value">—</b></div><div><small>تعداد هسته</small><b id="cores-value">—</b></div></div>
+   </section>
+   <section class="panel traffic-panel"><div class="panel-heading"><div><small>NETWORK ACTIVITY</small><h2>ترافیک شبکه</h2></div><span class="traffic-legend"><i></i> دانلود <i></i> آپلود</span></div><div class="traffic-placeholder"><div class="traffic-lines"><span>LIVE TRAFFIC</span><b>داده زنده پس از اتصال مانیتور شبکه</b></div><svg viewBox="0 0 600 170" preserveAspectRatio="none" aria-label="نمودار زنده ترافیک واقعی"><defs><linearGradient id="lineA" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#00d9ff" stop-opacity=".35"/><stop offset="1" stop-color="#00d9ff" stop-opacity="0"/></linearGradient><linearGradient id="lineB" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff36c9" stop-opacity=".28"/><stop offset="1" stop-color="#ff36c9" stop-opacity="0"/></linearGradient></defs><path class="chart-area chart-area-upload" d=""/><path class="chart-area" d=""/><path class="chart-line chart-line-upload" d=""/><path class="chart-line" d=""/></svg></div><div class="traffic-foot"><span>ورودی <b>—</b></span><span>خروجی <b>—</b></span><span>پهنای باند <b>—</b></span></div></section>
+   <section class="panel location-panel"><div class="panel-heading"><div><small>GEO LOCATION</small><h2>موقعیت جغرافیایی</h2></div><span class="pin">⌖</span></div><div class="map-art world-map"><img class="world-outline" src="https://upload.wikimedia.org/wikipedia/commons/0/0d/WorldMap.svg" alt="نقشه جغرافیایی جهان" loading="lazy"><svg class="world-overlay" viewBox="0 0 900 390" aria-hidden="true"><g class="world-routes" id="world-routes"></g><g class="world-nodes" id="world-nodes"></g></svg><span>GLOBAL NETWORK · LIVE NODES</span></div><div class="location-lines"><b id="geo-city">شهر: —</b><b id="geo-country">کشور: —</b><b id="geo-flag">پرچم: —</b></div></section>
+   <section class="panel status-panel"><div class="panel-heading"><div><small>SERVICE HEALTH</small><h2>وضعیت سرویس‌ها</h2></div><span class="live-dot">● STATUS</span></div><div class="service-list"><div><i class="service-check">✓</i><span>AMIN PANEL</span><b>متصل</b></div><div><i class="service-check">✓</i><span>VPN Engine</span><b>متصل</b></div><div><i class="service-wait">…</i><span>Remote Agent</span><b>نیازمند بررسی</b></div><div><i class="service-wait">…</i><span>Live Telemetry</span><b>نیازمند API</b></div></div></section>
+   <section class="panel recent-panel"><div class="panel-heading"><div><small>LIVE CONNECTIONS</small><h2>اتصال‌های اخیر</h2></div><span class="online-counter"><i></i><b id="online-count">۰</b> آنلاین</span></div><div id="recent-connections" class="recent-connections"><div class="recent-empty">در انتظار داده واقعی کاربران موتور VPN</div></div></section>
+  </div>
+  <div class="page-head"><div><p class="eyebrow">MANAGEMENT CONSOLE</p><h2 id="section-title">مدیریت شبکه</h2></div><button id="add-action" class="primary">＋ افزودن نود</button></div>
+  <div id="notice" class="notice"></div><div id="view" class="table-wrap"></div><div id="protocol-grid" class="protocol-grid hidden"></div>
+ </section><footer>AMIN PANEL <span>RGB NEON COMMAND CENTER · BUILT FOR CONTROL</span></footer>
+</main></div>
 <div id="modal" class="modal hidden"><div class="modal-card"><button id="modal-close" class="close">×</button><h3 id="modal-title">افزودن</h3><form id="data-form"></form><p id="modal-error" class="error"></p></div></div>
-<script src="/app.js"></script>
+<script src="/qrcode.min.js"></script><script src="/app.js"></script>
 </body></html>

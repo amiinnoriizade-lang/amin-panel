@@ -1,6 +1,6 @@
 # AMIN PANEL
 
-Independent VPN and server management platform with a Persian RTL neon-electric administration interface.
+Independent VPN and server management platform with a Persian RTL neon-electric administration interface with a dynamically versioned, live host telemetry dashboard.
 
 This is a standalone product: its own Go control plane, web interface, installer, systemd services, data directories and a pinned, bundled AminUI VPN engine. The AminUI management API is private on loopback; customers and operators use the AMIN PANEL interface. No pre-existing VPN panel is required.
 
@@ -40,6 +40,22 @@ By default the service listens on `127.0.0.1:8090`. Set `AMIN_PANEL_ADDR` to cha
 
 Open the panel over HTTPS. On first visit, create the initial administrator account. Passwords must be at least 12 characters. The session cookie is Secure and is not sent over plain HTTP.
 
+## Live host dashboard configuration
+
+The authenticated `GET /api/v1/system/metrics` endpoint reads CPU usage, memory, root-filesystem usage, uptime, kernel/OS, CPU count and network-interface byte counters from the panel host. Rates are calculated from successive samples; the first sample is a baseline.
+
+The server city/country and flag are intentionally not guessed. To show the correct location and provider, add these optional values to `/etc/amin-panel/engine.env` and restart `amin-panel.service`:
+
+```sh
+AMIN_PANEL_LOCATION_CITY=Amsterdam
+AMIN_PANEL_LOCATION_COUNTRY=Netherlands
+AMIN_PANEL_LOCATION_CODE=NL
+AMIN_PANEL_PUBLIC_IP=203.0.113.10
+AMIN_PANEL_PROVIDER=Example-Hosting
+```
+
+Replace the example values with the actual server details. These settings are display metadata only; they do not change the network bind address.
+
 ## Standalone installation
 
 After a release is published, install the complete panel and bundled VPN engine on a supported Ubuntu/Debian host with:
@@ -55,3 +71,8 @@ The installer URL above is available from the development branch, but the releas
 ## License
 
 GNU GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+
+## Dashboard sharing and live map (preview branch)
+
+The RGB command-center preview includes locally generated QR codes, clipboard fallback, per-client subscription URLs with revocation, and server/node map markers based on public-IP geolocation. Subscription URLs are bearer links: anyone holding a URL can retrieve that client's encoded configuration, so revoke links that are no longer needed. Private node IPs are not geolocated. Connection URI generation currently covers VLESS, VMess, Trojan, Shadowsocks, AnyTLS, Hysteria2 and TUIC when the relevant inbound settings are available; profile-based protocols still require dedicated export support.

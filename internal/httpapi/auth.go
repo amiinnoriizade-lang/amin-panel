@@ -66,7 +66,7 @@ func (a *authManager) setup(w http.ResponseWriter,r *http.Request){
 	if json.NewDecoder(r.Body).Decode(&in)!=nil||len(in.Username)<3||len(in.Username)>64||len(in.Password)<12||len(in.Password)>256{writeJSON(w,http.StatusBadRequest,response{"error":"username must be 3-64 characters and password 12-256 characters"});return}
 	salt:=randomHex(16);hash:=hex.EncodeToString(pbkdf2([]byte(in.Password),[]byte(salt),210000))
 	if err:=a.db.Update(func(s *store.State)error{if s.Admin!=nil{return errSetupDone};s.Admin=&store.Admin{Username:in.Username,Salt:salt,PasswordHash:hash};return nil});err!=nil{writeJSON(w,http.StatusConflict,response{"error":"setup already completed"});return}
-	a.issue(w,in.Username);writeJSON(w,http.StatusCreated,response{"ok":true,"username":in.Username})
+	a.issue(w,r,in.Username);writeJSON(w,http.StatusCreated,response{"ok":true,"username":in.Username})
 }
 var errSetupDone = &setupError{}
 type setupError struct{}
@@ -85,11 +85,12 @@ func (a *authManager) login(w http.ResponseWriter,r *http.Request){
 	want,_:=hex.DecodeString(admin.PasswordHash)
 	if in.Username!=admin.Username||subtle.ConstantTimeCompare(got,want)!=1{a.recordLoginFailure(ip,now);writeJSON(w,http.StatusUnauthorized,response{"error":"invalid credentials"});return}
 	a.clearLoginFailures(ip)
-	a.issue(w,in.Username);writeJSON(w,http.StatusOK,response{"ok":true,"username":in.Username})
+	a.issue(w,r,in.Username);writeJSON(w,http.StatusOK,response{"ok":true,"username":in.Username})
 }
-func (a *authManager) issue(w http.ResponseWriter,username string){
+func (a *authManager) issue(w http.ResponseWriter,r *http.Request,username string){
 	token:=randomHex(32);a.mu.Lock();a.sessions[token]=session{username:username,expires:time.Now().Add(12*time.Hour)};a.mu.Unlock()
-	http.SetCookie(w,&http.Cookie{Name:"amin_session",Value:token,Path:"/",HttpOnly:true,Secure:true,SameSite:http.SameSiteStrictMode,MaxAge:43200})
+	secure:=r.TLS!=nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")),"https")
+	http.SetCookie(w,&http.Cookie{Name:"amin_session",Value:token,Path:"/",HttpOnly:true,Secure:secure,SameSite:http.SameSiteStrictMode,MaxAge:43200})
 }
 func (a *authManager) logout(w http.ResponseWriter,r *http.Request){
 	if c,e:=r.Cookie("amin_session");e==nil{a.mu.Lock();delete(a.sessions,c.Value);a.mu.Unlock()}

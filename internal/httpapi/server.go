@@ -27,6 +27,34 @@ func New() http.Handler {
 	vault,err:=agent.NewVault(dataPath);if err!=nil{panic(err)}
 	auth:=newAuth(db)
 	mux:=http.NewServeMux()
+	// Public subscription endpoint: tokens are high-entropy capabilities and only expose one client's config.
+	mux.HandleFunc("GET /sub/{token}",func(w http.ResponseWriter,r *http.Request){
+	 token:=r.PathValue("token");if len(token)!=48{http.NotFound(w,r);return}
+	 var content string
+	 for _,sub:=range db.Snapshot().Subscriptions{if sub.Token==token{content=sub.Content;break}}
+	 if content==""{http.NotFound(w,r);return}
+	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private");w.Header().Set("X-Content-Type-Options","nosniff")
+	 _,_=w.Write([]byte(content))
+	})
+	mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 switch r.Method{
+	 case http.MethodGet:
+	  rows:=make([]map[string]any,0);for _,sub:=range db.Snapshot().Subscriptions{rows=append(rows,map[string]any{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})};writeJSON(w,http.StatusOK,rows)
+	 case http.MethodPost:
+	  var in struct{Name string `json:"name"`;Content string `json:"content"`}
+	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&in)!=nil||strings.TrimSpace(in.Name)==""||len(in.Name)>100||len(strings.TrimSpace(in.Content))<8||len(in.Content)>48<<10{writeJSON(w,http.StatusBadRequest,response{"error":"subscription name or content is invalid"});return}
+	  raw:=make([]byte,24);if _,err:=rand.Read(raw);err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not create subscription token"});return}
+	  sub:=store.Subscription{Token:hex.EncodeToString(raw),Name:strings.TrimSpace(in.Name),Content:strings.TrimSpace(in.Content),CreatedAt:time.Now().UTC()}
+	  if err:=db.Update(func(s *store.State)error{s.Subscriptions=append(s.Subscriptions,sub);return nil});err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not save subscription"});return}
+	  writeJSON(w,http.StatusCreated,response{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})
+	 default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+	 }
+	})))
+	mux.Handle("/api/v1/subscriptions/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 token:=strings.TrimPrefix(r.URL.Path,"/api/v1/subscriptions/");if r.Method!=http.MethodDelete||len(token)!=48{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	 found:=false;err:=db.Update(func(s *store.State)error{for i,sub:=range s.Subscriptions{if sub.Token==token{s.Subscriptions=append(s.Subscriptions[:i],s.Subscriptions[i+1:]...);found=true;break}};return nil})
+	 if err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not revoke subscription"});return};if !found{http.NotFound(w,r);return};writeJSON(w,http.StatusOK,response{"ok":true})
+	})))
 	mux.HandleFunc("GET /api/v1/health",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,response{"ok":true,"service":"amin-panel","version":Version,"time":time.Now().UTC().Format(time.RFC3339)})})
 	mux.HandleFunc("GET /api/v1/capabilities",func(w http.ResponseWriter,r *http.Request){
 		_,engineErr:=engine.FromEnv()
@@ -36,6 +64,12 @@ func New() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
 	mux.HandleFunc("POST /api/v1/auth/login",auth.login)
 	mux.HandleFunc("POST /api/v1/auth/logout",auth.logout)
+	mux.Handle("/api/v1/engine/openvpn-certificates",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+		ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
+		out,err:=ec.GenerateOpenVPNCertificates();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":err.Error()});return}
+		w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
+	})))
 	mux.Handle("/api/v1/engine/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
 	switch r.Method{
@@ -100,6 +134,11 @@ func New() http.Handler {
 		}
 	})))
 	mux.Handle("/api/v1/overview",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=db.Snapshot();writeJSON(w,http.StatusOK,response{"nodes":len(s.Nodes),"inbounds":len(s.Inbounds),"clients":len(s.Clients),"protocolAdaptersReady":0})})))
+	mux.Handle("GET /api/v1/system/metrics",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,readHostMetrics())})))
+	mux.Handle("GET /api/v1/nodes/locations",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 rows:=make([]map[string]any,0);for _,node:=range db.Snapshot().Nodes{ip:=net.ParseIP(node.Address);if ip==nil{continue};geo:=lookupNodeGeo(ip.String());if geo.Latitude==0&&geo.Longitude==0{continue};rows=append(rows,map[string]any{"id":node.ID,"name":node.Name,"address":node.Address,"status":node.Status,"city":geo.City,"country":geo.Country,"countryCode":geo.CountryCode,"latitude":geo.Latitude,"longitude":geo.Longitude})}
+	 writeJSON(w,http.StatusOK,rows)
+	})))
 	mux.Handle("/api/v1/nodes",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,publicNodes(db.Snapshot().Nodes));return}
 		if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
@@ -255,4 +294,4 @@ func clientIdentity(protocol string, client map[string]any) string {
 func validProtocol(p string)bool{switch p{case "pptp","l2tp","l2tp-raw","l2tp-ipsec","openvpn","openconnect","sstp","ikev2","wireguard","wg-c","amneziawg","awg","gre","mtproto","ssh","vless","vmess","trojan","shadowsocks","anytls","tuic","naive","hysteria","hysteria2":return true};return false}
 func newID()string{b:=make([]byte,16);if _,e:=rand.Read(b);e!=nil{return strconv.FormatInt(time.Now().UnixNano(),36)};return hex.EncodeToString(b)}
 func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(v)}
-func securityHeaders(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");next.ServeHTTP(w,r)})}
+func securityHeaders(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: https://images.unsplash.com https://upload.wikimedia.org; connect-src 'self'; frame-ancestors 'none'");next.ServeHTTP(w,r)})}

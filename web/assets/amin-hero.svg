@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 700" role="img" aria-labelledby="title desc">
+<title id="title">AMIN cyber command operator</title><desc id="desc">Original cyberpunk anime-style operator portrait with electric cyan, violet, magenta and gold neon lighting.</desc>
+<defs>
+ <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101b3b"/><stop offset=".48" stop-color="#17102e"/><stop offset="1" stop-color="#050a19"/></linearGradient>
+ <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ecf7ff"/><stop offset=".32" stop-color="#8f9cff"/><stop offset=".7" stop-color="#482b88"/><stop offset="1" stop-color="#15132d"/></linearGradient>
+ <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe0cf"/><stop offset=".55" stop-color="#d89a92"/><stop offset="1" stop-color="#8b536c"/></linearGradient>
+ <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00f0ff"/><stop offset=".5" stop-color="#8c48ff"/><stop offset="1" stop-color="#ff36c9"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="soft"><feGaussianBlur stdDeviation="22"/></filter>
+ </defs>
+ <ellipse cx="295" cy="650" rx="220" ry="28" fill="#00dfff" opacity=".18" filter="url(#soft)"/>
+ <path d="M75 675Q93 500 190 443Q235 416 294 417Q380 413 431 463Q515 540 535 675Z" fill="url(#coat)" stroke="#a342ff" stroke-width="4"/>
+ <path d="M180 474L246 430L296 500L351 430L427 476L385 675H208Z" fill="#0b1830" stroke="#00eaff" stroke-width="3"/>
+ <path d="M244 430L295 501L350 430L327 675H263Z" fill="#11142b" stroke="#ff36c9" stroke-width="2"/>
+ <path d="M262 420L296 500L330 420L315 393H277Z" fill="#d79a91" stroke="#00eaff" stroke-width="2"/>
+ <path d="M196 488L241 456L267 675H191L151 550Z" fill="#111b39" stroke="#00eaff" stroke-width="3"/>
+ <path d="M397 486L352 455L326 675H405L451 548Z" fill="#12152e" stroke="#ff36c9" stroke-width="3"/>
+ <path d="M208 495L240 481L254 532L226 547Z" fill="#00eaff" opacity=".9" filter="url(#glow)"/>
+ <path d="M383 493L356 480L342 531L370 546Z" fill="#ff36c9" opacity=".9" filter="url(#glow)"/>
+ <path d="M226 196Q225 95 306 88Q402 92 408 205L393 310Q377 390 305 409Q232 385 211 306Z" fill="url(#skin)" stroke="#f4b4d2" stroke-width="3"/>
+ <path d="M205 234Q166 117 259 54Q329 6 395 75Q450 128 409 250L389 188Q364 175 349 130Q311 184 234 190L220 273Z" fill="url(#hair)" stroke="#00eaff" stroke-width="4"/>
+ <path d="M235 178Q267 127 306 103Q287 171 258 211L228 259Z" fill="#e7f2ff"/>
+ <path d="M302 112Q353 81 390 119Q367 174 333 195Q354 136 302 112Z" fill="#a5a9ff"/>
+ <path d="M218 226Q193 188 208 145Q173 189 191 259L215 300Z" fill="#222052" stroke="#ff36c9" stroke-width="3"/>
+ <path d="M394 215Q426 186 417 145Q450 196 421 276L398 305Z" fill="#242052" stroke="#9b45ff" stroke-width="3"/>
+ <path d="M238 250Q263 230 286 248" fill="none" stroke="#241c39" stroke-width="8" stroke-linecap="round"/>
+ <path d="M321 248Q349 229 372 248" fill="none" stroke="#241c39" stroke-width="8" stroke-linecap="round"/>
+ <path d="M245 268Q263 280 282 267" fill="none" stroke="#00eaff" stroke-width="5" stroke-linecap="round"/>
+ <path d="M327 267Q346 280 365 266" fill="none" stroke="#ff36c9" stroke-width="5" stroke-linecap="round"/>
+ <path d="M302 270L290 317L310 322" fill="none" stroke="#9a5967" stroke-width="4" stroke-linecap="round"/>
+ <path d="M273 350Q304 366 337 348" fill="none" stroke="#6b354f" stroke-width="5" stroke-linecap="round"/>
+ <path d="M210 216L238 204L263 222L238 237Z" fill="#061226" stroke="#00eaff" stroke-width="4"/>
+ <path d="M348 222L372 203L400 216L375 237Z" fill="#061226" stroke="#ff36c9" stroke-width="4"/>
+ <path d="M263 220H348" stroke="#8e4cff" stroke-width="4"/>
+ <path d="M198 293L223 302L229 346L202 336Z" fill="#101d3c" stroke="#00eaff" stroke-width="4"/>
+ <path d="M392 292L370 302L364 346L390 336Z" fill="#101d3c" stroke="#ff36c9" stroke-width="4"/>
+ <path d="M274 400L296 430L319 400" fill="none" stroke="#ffc247" stroke-width="5"/>
+ <path d="M85 604L160 575L188 675H82Z" fill="#0a1125" stroke="#00eaff" stroke-width="3"/>
+ <path d="M515 604L438 575L411 675H520Z" fill="#0a1125" stroke="#ff36c9" stroke-width="3"/>
+ <path d="M110 620L156 604M450 604L492 620" stroke="#ffc247" stroke-width="5" filter="url(#glow)"/>
+ <path d="M55 180L92 180L75 216L110 216" fill="none" stroke="#00eaff" stroke-width="5" filter="url(#glow)"/>
+ <path d="M510 130L475 130L494 165L458 165" fill="none" stroke="#ff36c9" stroke-width="5" filter="url(#glow)"/>
+ <path d="M75 405L112 405L95 440L130 440" fill="none" stroke="#9b45ff" stroke-width="4"/>
+ <path d="M515 390L480 390L497 425L463 425" fill="none" stroke="#ffc247" stroke-width="4"/>
+ <circle cx="92" cy="290" r="5" fill="#00f0ff" filter="url(#glow)"/><circle cx="506" cy="270" r="5" fill="#ff36c9" filter="url(#glow)"/>
+ <path d="M150 665H450" stroke="url(#neon)" stroke-width="5" filter="url(#glow)"/>
+</svg>
