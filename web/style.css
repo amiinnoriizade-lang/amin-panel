@@ -344,3 +344,15 @@ footer span{color:#4d9cbd}
   .subscription-total { min-width:82px; min-height:82px; border-width:3px; }
   .subscription-total strong { font-size:23px; }
 }
+
+.subscription-source{margin:0 0 20px;padding:17px;border:1px solid #a34aff88;border-radius:18px;background:linear-gradient(130deg,#17103b,#091a35 52%,#062b38);box-shadow:0 0 25px #9b32ff22,inset 0 0 22px #00dfff0b}
+.subscription-source-head h3{margin:0 0 6px;color:#fff;font-size:15px;text-shadow:0 0 12px #a855f7}
+.subscription-source-head p{margin:0 0 14px;color:#a9bfdf;font-size:11px;line-height:1.9}
+.subscription-user-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.subscription-user{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:12px;border:1px solid #00dfff55;border-radius:13px;background:linear-gradient(110deg,#06243b,#101638);box-shadow:inset 0 0 15px #00dfff0b}
+.subscription-user-meta{display:grid;gap:5px;min-width:0}
+.subscription-user-meta b{color:#f3f8ff;font-size:12px;overflow-wrap:anywhere}
+.subscription-user-meta small{color:#8eadd3;font-size:9px}
+.subscription-user .primary{flex:0 0 auto;padding:9px 11px;font-size:10px}
+.subscription-user .primary:disabled{opacity:.42;filter:grayscale(1);cursor:not-allowed}
+@media(max-width:760px){.subscription-user-grid{grid-template-columns:minmax(0,1fr)}.subscription-user{align-items:flex-start;flex-wrap:wrap}.subscription-user .primary{width:100%}}
