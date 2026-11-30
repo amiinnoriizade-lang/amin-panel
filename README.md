@@ -13,18 +13,19 @@ This is a standalone product: its own Go control plane, web interface, installer
 - Authenticated AminUI engine API bridge for real inbound list/create/update/delete and client list/create/update/delete.
 - Protocol-aware client identity mapping and structured credential, enable, quota, expiry, IP-limit and comment fields.
 - AminUI online-client and last-online lookups, plus five-second traffic-counter sampling with estimated upload/download rates.
-- Node metadata registration, restricted read-only agent health probes and safe node metadata deletion (private/loopback HTTP or HTTPS).
-- CI coverage for Go tests, frontend syntax, installer shell syntax and native panel build.
+- Remote node registration with encrypted-at-rest bearer credentials (AES-256-GCM and a separate 0600 key), authenticated native Agent API calls, capabilities/system inspection, inbound list/create/delete, and supported client create/delete. Public Agent endpoints require HTTPS; plaintext HTTP is restricted to private/loopback IPs, and redirects are blocked.
+- Node health probes, node metadata deletion with inbound-reference protection, and Persian UI flows for remote node and user management.
+- CI coverage for Go tests (including encrypted credential vault and authenticated Agent API flows), frontend syntax, installer shell syntax, systemd unit validation and native panel build.
 
 ## Still incomplete — not production-ready
 
-- Secure node enrollment/pairing, bearer-token provisioning/storage, authenticated agent commands, heartbeats and remote node orchestration.
+- Automated node-agent installation, secure pairing/enrollment and token rotation, persistent heartbeats and remote synchronization/orchestration. Current registration requires a compatible Agent already installed and its token entered by an administrator.
 - First clean-install and upgrade acceptance on supported Ubuntu/Debian hosts, including the bundled engine's daemon provisioning and protocol-by-protocol connectivity checks.
 - Per-membership online status and per-protocol end-to-end tunnel verification. Speed is an estimate from sampled counters, not packet-level telemetry.
 - Full create/connect/traffic/quota/expiry/revoke acceptance for every protocol.
 - MFA, role-based access, audit log, automated backups/restore, signed release packages and full upgrade/rollback drills.
 
-The branch `integration/real-vpn-engine` pins `amiinnoriizade-lang/amin-vpn-ui` at `de0919d5716198b28268e2c82fee3d8b85db0040`. Tagged releases are assembled as one archive containing both executables, both systemd units, the web assets and the installer. The installer provisions the engine database with random credentials, binds its management listener to `127.0.0.1`, and configures the AMIN PANEL service to use it. A successful build is not proof of a working VPN tunnel; this branch still requires clean-install and protocol E2E acceptance before a stable release.
+The branch `integration/real-vpn-engine` pins `amiinnoriizade-lang/amin-vpn-ui` at `de0919d5716198b28268e2c82fee3d8b85db0040`. Tagged releases and integration-branch test builds are assembled as one archive containing both executables, both systemd units, the web assets and the installer. The installer provisions the engine database with random credentials, binds its management listener to `127.0.0.1`, and configures the AMIN PANEL service to use it. A successful build is not proof of a working VPN tunnel; this branch still requires clean-install and protocol E2E acceptance before a stable release.
 
 ## Development
 
