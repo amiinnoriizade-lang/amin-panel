@@ -3,6 +3,8 @@ package httpapi
 import (
 	"bufio"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"os"
 	"runtime"
@@ -27,12 +29,15 @@ type geoSnapshot struct {
  CountryCode string `json:"country_code"`
  IP string `json:"ip"`
  Provider string `json:"org"`
+ Latitude float64 `json:"latitude"`
+ Longitude float64 `json:"longitude"`
 }
 var geoCache struct {
  sync.Mutex
  until time.Time
  value geoSnapshot
 }
+var nodeGeoCache=struct{sync.Mutex; values map[string]geoSnapshot}{values:map[string]geoSnapshot{}}
 
 func serverGeo() geoSnapshot {
  geoCache.Lock()
@@ -49,6 +54,20 @@ func serverGeo() geoSnapshot {
  if value.IP!="" || value.CountryCode!="" { ttl=6*time.Hour }
  geoCache.value=value
  geoCache.until=time.Now().Add(ttl)
+ return value
+}
+
+func lookupNodeGeo(rawIP string) geoSnapshot {
+ ip:=net.ParseIP(strings.TrimSpace(rawIP));if ip==nil||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsUnspecified(){return geoSnapshot{}}
+ key:=ip.String()
+ nodeGeoCache.Lock();cached,ok:=nodeGeoCache.values[key];nodeGeoCache.Unlock();if ok{return cached}
+ value:=geoSnapshot{}
+ client:=http.Client{Timeout:1800*time.Millisecond}
+ if response,err:=client.Get("https://ipapi.co/"+key+"/json/");err==nil{
+  defer response.Body.Close()
+  if response.StatusCode==http.StatusOK{_ = json.NewDecoder(io.LimitReader(response.Body,1<<20)).Decode(&value)}
+ }
+ nodeGeoCache.Lock();nodeGeoCache.values[key]=value;nodeGeoCache.Unlock()
  return value
 }
 
@@ -84,7 +103,7 @@ func readHostMetrics() map[string]any {
  code:=strings.ToUpper(os.Getenv("AMIN_PANEL_LOCATION_CODE"));if code==""{code=strings.ToUpper(geo.CountryCode)}
  publicIP:=os.Getenv("AMIN_PANEL_PUBLIC_IP");if publicIP==""{publicIP=geo.IP}
  provider:=os.Getenv("AMIN_PANEL_PROVIDER");if provider==""{provider=geo.Provider}
- out["location"]=map[string]any{"city":city,"country":country,"countryCode":code,"flag":countryFlag(code),"publicIP":publicIP,"provider":provider}
+ out["location"]=map[string]any{"city":city,"country":country,"countryCode":code,"flag":countryFlag(code),"publicIP":publicIP,"provider":provider,"latitude":geo.Latitude,"longitude":geo.Longitude}
 	out["sampledAt"]=now.UTC().Format(time.RFC3339)
 	return out
 }
