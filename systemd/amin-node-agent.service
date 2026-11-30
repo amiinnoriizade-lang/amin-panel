@@ -1,0 +1,20 @@
+[Unit]
+Description=AMIN PANEL remote node agent
+Documentation=https://github.com/amiinnoriizade-lang/amin-panel/tree/main/node-agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/amin-node-agent/agent.env
+WorkingDirectory=/opt/amin-node-agent
+ExecStart=/opt/amin-node-agent/amin-node-agent
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1048576
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
