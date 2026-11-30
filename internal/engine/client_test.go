@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -176,4 +177,22 @@ func TestXrayWireGuardProtocolIsNotRewrittenToKernelWGC(t *testing.T) {
 	if _, err := c.AddInbound(InboundInput{Name:"xray-wg", Protocol:"wireguard", Port:443, Enabled:true}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+
+func TestEngineClientDoesNotFollowLoginRedirects(t *testing.T) {
+	var redirected atomic.Bool
+	external:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){redirected.Store(true);w.WriteHeader(http.StatusOK)}))
+	defer external.Close()
+	engineServer:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/panel/login" { http.Redirect(w,r,external.URL+"/capture",http.StatusFound);return }
+		http.NotFound(w,r)
+	}))
+	defer engineServer.Close()
+	t.Setenv("AMIN_ENGINE_BASE_URL",engineServer.URL+"/panel")
+	t.Setenv("AMIN_ENGINE_USERNAME","admin")
+	t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
+	if _,err=c.ListInbounds();err==nil{t.Fatal("expected redirected login to fail")}
+	if redirected.Load(){t.Fatal("engine login redirect was followed to an external host")}
 }
