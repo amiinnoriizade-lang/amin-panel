@@ -28,6 +28,10 @@ if [[ $HAD_BIN -eq 1 || $HAD_WEB -eq 1 || $HAD_UNIT -eq 1 ]]; then
 fi
 
 install -d -o root -g root -m 0755 /opt/amin-panel
+install -d -o root -g amin-panel -m 0750 /etc/amin-panel
+if [[ ! -e /etc/amin-panel/engine.env ]]; then
+  install -o root -g amin-panel -m 0640 /dev/null /etc/amin-panel/engine.env
+fi
 install -d -o amin-panel -g amin-panel -m 0750 /var/lib/amin-panel
 install -o root -g root -m 0755 "$BIN" /opt/amin-panel/amin-panel
 rm -rf /opt/amin-panel/web
