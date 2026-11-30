@@ -89,17 +89,7 @@ if ! grep -q '^AMIN_ENGINE_PASSWORD=.' /etc/amin-panel/engine.env 2>/dev/null; t
   RANDOM_OUTPUT="$(/opt/amin-panel/engine/amin-vpn-engine --random 2>&1)" || { echo "$RANDOM_OUTPUT" >&2; echo "Could not initialize bundled VPN engine." >&2; exit 1; }
   ENGINE_PASSWORD="$(printf '%s\n' "$RANDOM_OUTPUT" | sed -n 's/^[[:space:]]*Password:[[:space:]]*//p' | tail -n1)"
   [[ -n "$ENGINE_PASSWORD" ]] || { echo "$RANDOM_OUTPUT" >&2; echo "Could not read generated engine password." >&2; exit 1; }
-  python3 - "$ENGINE_DB" <<'PY'
-import sqlite3, sys
-db = sqlite3.connect(sys.argv[1])
-row = db.execute("SELECT value FROM settings WHERE key='webListen'").fetchone()
-if row:
-    db.execute("UPDATE settings SET value='127.0.0.1' WHERE key='webListen'")
-else:
-    db.execute("INSERT INTO settings(key,value) VALUES('webListen','127.0.0.1')")
-db.commit()
-db.close()
-PY
+  /opt/amin-panel/engine/amin-vpn-engine setting --listenIP 127.0.0.1
   ENGINE_INFO="$(/opt/amin-panel/engine/amin-vpn-engine info --json)"
   ENGINE_USERNAME="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin)["username"])')"
   ENGINE_PORT="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin)["port"])')"
