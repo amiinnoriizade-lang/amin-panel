@@ -1,6 +1,6 @@
 APP=amin-panel
 VERSION?=0.1.0-dev
-LDFLAGS=-s -w -X main.version=$(VERSION)
+LDFLAGS=-s -w -X github.com/amiinnoriizade-lang/amin-panel/internal/httpapi.Version=$(VERSION)
 
 .PHONY: test build clean
 
