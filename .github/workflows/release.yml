@@ -74,7 +74,7 @@ jobs:
           cp -a web install.sh systemd "dist/${PKG}/"
           cp README.md LICENSE "dist/${PKG}/"
           tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
-          sha256sum dist/amin-panel-linux-amd64.tar.gz dist/amin-vpn-engine > dist/SHA256SUMS
+          sha256sum dist/amin-panel-linux-amd64.tar.gz > dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: amin-panel-standalone-linux-amd64
