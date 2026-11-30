@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amiinnoriizade-lang/amin-panel/internal/store"
+	"github.com/amiinnoriizade-lang/amin-panel/internal/engine"
 )
 
 type response map[string]any
@@ -30,6 +31,28 @@ func New() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
 	mux.HandleFunc("POST /api/v1/auth/login",auth.login)
 	mux.HandleFunc("POST /api/v1/auth/logout",auth.logout)
+	mux.Handle("/api/v1/engine/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
+	switch r.Method{
+	case http.MethodGet:
+		rows,e:=ec.ListInbounds();if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+		writeJSON(w,http.StatusOK,rows)
+	case http.MethodPost:
+		var in engine.InboundInput
+		if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid inbound JSON"});return}
+		out,e:=ec.AddInbound(in);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+		writeJSON(w,http.StatusCreated,out)
+	default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+	}
+	})))
+	mux.Handle("/api/v1/engine/inbounds/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.Method!=http.MethodDelete{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+		raw:=strings.TrimPrefix(r.URL.Path,"/api/v1/engine/inbounds/")
+		id,e:=strconv.Atoi(raw);if e!=nil||id<=0{writeJSON(w,http.StatusBadRequest,response{"error":"invalid inbound id"});return}
+		ec,e:=engine.FromEnv();if e!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
+		out,e:=ec.DeleteInbound(id);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+		writeJSON(w,http.StatusOK,out)
+	})))
 	mux.Handle("/api/v1/overview",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=db.Snapshot();writeJSON(w,http.StatusOK,response{"nodes":len(s.Nodes),"inbounds":len(s.Inbounds),"clients":len(s.Clients),"protocolAdaptersReady":0})})))
 	mux.Handle("/api/v1/nodes",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,db.Snapshot().Nodes);return}
