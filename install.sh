@@ -14,11 +14,12 @@ if [[ ! -d "$ROOT/web" ]]; then echo "Missing web/ assets"; exit 1; fi
 id amin-panel >/dev/null 2>&1 || useradd --system --home-dir /var/lib/amin-panel --create-home --shell /usr/sbin/nologin amin-panel
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 BACKUP_DIR="/var/backups/amin-panel/$STAMP"
-HAD_BIN=0; HAD_WEB=0; HAD_UNIT=0; WAS_ACTIVE=0
+HAD_BIN=0; HAD_WEB=0; HAD_UNIT=0; WAS_ACTIVE=0; WAS_ENABLED=0
 [[ ! -e /opt/amin-panel/amin-panel ]] || HAD_BIN=1
 [[ ! -d /opt/amin-panel/web ]] || HAD_WEB=1
 [[ ! -e /etc/systemd/system/amin-panel.service ]] || HAD_UNIT=1
 systemctl is-active --quiet amin-panel.service && WAS_ACTIVE=1 || true
+systemctl is-enabled --quiet amin-panel.service && WAS_ENABLED=1 || true
 if [[ $HAD_BIN -eq 1 || $HAD_WEB -eq 1 || $HAD_UNIT -eq 1 ]]; then
   install -d -o root -g root -m 0700 "$BACKUP_DIR"
   [[ ! -e /opt/amin-panel/amin-panel ]] || cp -a /opt/amin-panel/amin-panel "$BACKUP_DIR/amin-panel"
@@ -31,6 +32,9 @@ install -d -o root -g root -m 0755 /opt/amin-panel
 install -d -o root -g amin-panel -m 0750 /etc/amin-panel
 if [[ ! -e /etc/amin-panel/engine.env ]]; then
   install -o root -g amin-panel -m 0640 /dev/null /etc/amin-panel/engine.env
+else
+  chown root:amin-panel /etc/amin-panel/engine.env
+  chmod 0640 /etc/amin-panel/engine.env
 fi
 install -d -o amin-panel -g amin-panel -m 0750 /var/lib/amin-panel
 install -o root -g root -m 0755 "$BIN" /opt/amin-panel/amin-panel
@@ -59,6 +63,7 @@ if [[ $START_OK -ne 1 ]] || ! systemctl is-active --quiet amin-panel.service; th
     rm -rf /opt/amin-panel/web
   fi
   systemctl daemon-reload
+  if [[ $HAD_UNIT -eq 1 && $WAS_ENABLED -eq 1 ]]; then systemctl enable amin-panel.service >/dev/null 2>&1 || true; else systemctl disable amin-panel.service >/dev/null 2>&1 || true; fi
   if [[ $HAD_UNIT -eq 1 && $WAS_ACTIVE -eq 1 ]]; then systemctl start amin-panel.service || true; fi
   echo "Rollback attempted. Previous files: $BACKUP_DIR" >&2
   exit 1
