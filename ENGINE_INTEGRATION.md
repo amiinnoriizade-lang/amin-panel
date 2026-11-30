@@ -38,7 +38,7 @@ The AMIN PANEL backend now has an authenticated HTTP client for the engine API. 
 - `DELETE /api/v1/engine/inbounds/{id}` — delete a real engine inbound.
 - `GET /api/v1/engine/clients` — list real engine accounts.
 - `POST /api/v1/engine/clients` — add clients to a real inbound using the engine's protocol-specific client JSON.
-- `DELETE /api/v1/engine/clients/{inboundID}/{clientID}` — delete a client from its inbound.
+- `PATCH /api/v1/engine/clients/{inboundID}/{clientID}` — update a client on its inbound.\n- `DELETE /api/v1/engine/clients/{inboundID}/{clientID}` — delete a client from its inbound.\n- Client list results include live online email matching and last-online timestamps from AminUI's `/panel/api/inbounds/onlines` and `/panel/api/inbounds/lastOnline` endpoints when those queries succeed.
 
 These routes require the engine credentials in `AMIN_ENGINE_BASE_URL`, `AMIN_ENGINE_USERNAME` and `AMIN_ENGINE_PASSWORD`. The base URL must include the engine's configured base path. Plain HTTP is accepted only for loopback addresses. When the engine is not configured, the API returns `503` rather than storing a pretend active inbound.
 
@@ -49,10 +49,10 @@ Keep the AMIN PANEL identity, Persian neon-electric UI, login, and independent p
 The integration sequence is:
 
 1. Build and test the pinned engine in CI.
-2. Extend the typed local engine API to inbound update, client create/update/delete, status, traffic and online sessions.
+2. Extend the typed local engine API to inbound update, status, traffic polling, and membership-level online sessions.
 3. Add a root-owned engine service/socket with a narrow allow-list; keep the web panel unprivileged.
 4. Implement a database-backed mapping between AMIN PANEL IDs and engine inbound/client IDs.
-5. Wire the UI forms to the real engine lifecycle and only mark an object active after the engine confirms it.
+5. Wire the UI forms to the real engine lifecycle and only mark an object active after the engine confirms it. The current inbound/client forms use the authenticated engine API; node registration remains metadata-only.
 6. Add protocol-specific E2E tests using the source project's test harness and Ubuntu 24.04.
 7. Package the panel, engine, required daemon assets and installer with checksums and rollback.
 
