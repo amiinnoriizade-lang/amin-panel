@@ -41,6 +41,7 @@ func TestOnlineAndLastOnlineUseAminUIEndpoints(t *testing.T) {
 			_, _ = w.Write([]byte("{\"success\":true}"))
 			return
 		}
+		if _, err := r.Cookie("vpn-ui"); err != nil { w.WriteHeader(http.StatusNotFound); return }
 		switch r.URL.Path {
 		case "/panel/panel/api/inbounds/onlines":
 			if r.Method != http.MethodPost { t.Errorf("onlines method=%s", r.Method) }
