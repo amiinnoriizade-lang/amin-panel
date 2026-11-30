@@ -48,7 +48,7 @@ function render(){
  notice.classList.toggle("hidden",!["overview","inbounds","nodes"].includes(page));
  if(page==="overview") notice.textContent="موتور VPN همراه AMIN PANEL نصب و به‌صورت سرویس مستقل مدیریت می‌شود؛ API مدیریتی آن فقط روی localhost در دسترس است و برای استفاده نیازی به نصب پنل دیگری نیست. آزمون اتصال واقعی همه پروتکل‌ها و کنترل کامل نودهای راه دور هنوز تکمیل نشده است.";
  else if(page==="inbounds") notice.textContent="عملیات اینباندها مستقیماً از طریق API موتور همراه AMIN PANEL انجام می‌شود. تغییر پروتکل یک Inbound به‌صورت درجا مجاز نیست؛ برای تغییر پروتکل باید آن را حذف و دوباره ایجاد کنید.";
- else if(page==="nodes") notice.textContent="وضعیت فعلی نودها: ثبت مشخصات و بررسی سلامت اولیه Agent. اجرای فرمان روی نود راه دور، جفت‌سازی امن، همگام‌سازی Inboundها و مدیریت کاربران نود هنوز تکمیل نشده است؛ وضعیت آنلاین به‌تنهایی به معنی کنترل کامل نود نیست.";
+ else if(page==="nodes") notice.textContent="نودهای دارای Agent معتبر اکنون از داخل پنل قابلیت مشاهده سلامت، مشخصات سیستم، فهرست و ساخت/حذف Inbound و ساخت/حذف کاربران پایه VLESS، VMess، Trojan و Shadowsocks را دارند. سهمیه و انقضا، QR/لینک، آمار ترافیک هر کاربر، و نصب/جفت‌سازی خودکار Agent هنوز تکمیل نشده است.";
  $("protocol-grid").classList.toggle("hidden",page!=="protocols");
  $("view").classList.toggle("hidden",page==="protocols");
  if(page==="protocols"){renderProtocols();return}
@@ -98,7 +98,7 @@ function renderNodeInbounds(){
  if(!activeNode){renderNodes();return}
  nodeToolbar("مدیریت نود: "+activeNode.name,"بازگشت به نودها",()=>{activeNode=null;renderNodes()},"＋ افزودن اینباند",openNodeInboundForm);
  const info=document.createElement("div");info.className="notice";
- info.textContent="Agent "+(nodeCapabilities?.agentVersion||activeNode.agentVersion||"—")+" · Xray management: "+(nodeCapabilities?.xrayManagement?"فعال":"غیرفعال")+" · این Agent فعلاً برای کاربران راه‌دور سهمیه حجم و تاریخ انقضا اعمال نمی‌کند.";
+ info.textContent="Agent "+(nodeCapabilities?.agentVersion||activeNode.agentVersion||"—")+" · Xray: "+(nodeCapabilities?.xrayManagement?"فعال":"غیرفعال")+" · "+(nodeSystem?.os||"—")+"/"+(nodeSystem?.arch||"—")+" · "+(nodeSystem?.goVersion||"")+" · uptime: "+(nodeSystem?.uptimeSeconds??"—")+"s · سهمیه/انقضا در Agent فعلاً پشتیبانی نمی‌شود.";
  wrap.append(info);
  if(!Array.isArray(remoteInbounds)||!remoteInbounds.length){const p=document.createElement("div");p.className="empty";p.textContent="روی این نود هنوز Inbound ثبت نشده است.";wrap.append(p);return}
  const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");
@@ -334,7 +334,7 @@ function renderEngineClients(){
  t.append(b);wrap.append(t);
 }
 function renderProtocols(){const root=$("protocol-grid");root.replaceChildren();protocolList.forEach(([id,name])=>{const c=document.createElement("article");c.className="protocol";const b=document.createElement("b");b.textContent=name;const s=document.createElement("small");s.textContent="در انتظار تکمیل اتصال عملیاتی";const p=document.createElement("p");p.textContent="موتور اصلی این پروتکل در کد منبع متصل شده است؛ فعال‌سازی نهایی از طریق نصب موتور و تست اتصال واقعی انجام می‌شود.";c.append(b,s,p);root.append(c)})}
-document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;render()}));
+document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;activeNode=null;render()}));
 $("add-action").addEventListener("click",()=>openForm(page));
 function field(label,name,type="text",required=true,extra=""){return '<label class="field">'+label+'<input name="'+name+'" type="'+type+'" '+(required?"required":"")+' '+extra+'></label>'}
 function inboundDefaults(protocol){
