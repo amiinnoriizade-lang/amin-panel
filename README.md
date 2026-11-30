@@ -12,7 +12,8 @@ This is a separate repository and a native Go application. It does not embed Ami
 - Persian RTL neon/electric dashboard.
 - Authenticated bridge to the pinned AminUI engine for real inbound list/create/delete.
 - Protected client list/create/update/delete operations through the engine API.
-- Protocol-aware client identity mapping and structured client fields for credentials, enable state, quota, expiry, IP limit and comment.\n- AminUI online-client and last-online lookups, plus five-second traffic polling with estimated upload/download rates from engine counters.
+- Protocol-aware client identity mapping and structured client fields for credentials, enable state, quota, expiry, IP limit and comment.
+- AminUI online-client and last-online lookups, plus five-second traffic polling with estimated upload/download rates from engine counters.
 - CI tests for Go packages, frontend JavaScript syntax and native panel build.
 - GitHub Actions build of the pinned VPN engine for Ubuntu amd64.
 
