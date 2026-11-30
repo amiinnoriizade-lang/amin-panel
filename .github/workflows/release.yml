@@ -76,7 +76,7 @@ jobs:
           assert isinstance(info.get("port"), int) and 1 <= info["port"] <= 65535, info
           assert info.get("username"), info
           assert info.get("webBasePath", "").startswith("/"), info
-          assert re.search(r"^\\s*Password:\\s*\\S+", generated, re.M), "engine did not print a generated admin password"
+          assert re.search(r"^\s*Password:\s*\S+", generated, re.M), "engine did not print a generated admin password"
           print("Engine provisioning smoke test passed: randomized credentials, private bind and API endpoint metadata verified.")
           PY
       - uses: actions/setup-go@v5
