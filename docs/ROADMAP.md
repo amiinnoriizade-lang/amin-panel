@@ -12,8 +12,8 @@ The product target includes PPTP, L2TP RAW, L2TP/IPsec, OpenVPN, OpenConnect, SS
 - [ ] Persistent database, migrations, audit log and backup/restore
 
 ## Control plane
-- [ ] Node enrollment with one-time credentials and mutual authentication (current node records are local metadata only)
-- [ ] Heartbeat, health, version negotiation, retry and idempotency for remote agents
+- [x] Node metadata registration and restricted read-only agent health probe (private HTTP or public HTTPS)\n- [ ] Secure node enrollment with one-time credentials, mutual authentication and protected secret storage
+- [ ] Agent heartbeat, version negotiation, retry/idempotency and remote command orchestration
 - [x] Xray/AminUI-backed inbound list/create/delete through authenticated engine API
 - [x] Client list/create/update/delete from a selected inbound with protocol-aware identities and quota/expiry fields
 - [x] Client quota/expiry/enable fields and Xray online/last-seen lookup surfaced in the panel (protocol coverage still requires E2E verification)\n- [x] Five-second client traffic polling with calculated upload/download rates from AminUI counters\n- [ ] Membership-level online state and production-verified traffic refresh for every protocol
