@@ -169,6 +169,7 @@ func TestNativeNodeAgentHealthAndAuthenticatedManagement(t *testing.T) {
 }
 
 func TestHealth(t *testing.T) {
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
 	w := httptest.NewRecorder()
 	New().ServeHTTP(w, r)
@@ -179,6 +180,7 @@ func TestHealth(t *testing.T) {
 }
 
 func TestCapabilitiesDoNotClaimUnimplementedProtocols(t *testing.T) {
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
 	t.Setenv("AMIN_ENGINE_BASE_URL","")
 	t.Setenv("AMIN_ENGINE_USERNAME","")
 	t.Setenv("AMIN_ENGINE_PASSWORD","")
@@ -226,6 +228,7 @@ func TestEngineProtocolAllowlistIncludesXrayAndVPNProtocols(t *testing.T) {
 
 
 func TestCapabilitiesReportConfiguredEngineWithoutClaimingProtocolAcceptance(t *testing.T) {
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
 	t.Setenv("AMIN_ENGINE_BASE_URL","http://127.0.0.1:2053/panel")
 	t.Setenv("AMIN_ENGINE_USERNAME","admin")
 	t.Setenv("AMIN_ENGINE_PASSWORD","test-secret")
