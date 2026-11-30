@@ -14,7 +14,7 @@ The panel's authenticated engine client uses AminUI's own session cookie and XML
 
 - `GET /api/v1/engine/inbounds` — list real inbounds.
 - `POST /api/v1/engine/inbounds` — create an inbound through AminUI's inbound API.
-- `PATCH /api/v1/engine/inbounds/{id}` — update an inbound's name, enable state, listen address, port, protocol settings and transport/TLS configuration.\n- `DELETE /api/v1/engine/inbounds/{id}` — delete an inbound.
+- `PATCH /api/v1/engine/inbounds/{id}` — update an inbound's name, enable state, listen address, port, protocol settings and transport/TLS configuration. Protocol changes are rejected in-place; delete and recreate to change protocol.\n- `DELETE /api/v1/engine/inbounds/{id}` — delete an inbound.
 - `GET /api/v1/engine/clients` — list inbound clients, online email matches and last-online timestamps.
 - `POST /api/v1/engine/clients` — add clients to a real inbound.
 - `PATCH /api/v1/engine/clients/{inboundID}/{clientID}` — update a client.
