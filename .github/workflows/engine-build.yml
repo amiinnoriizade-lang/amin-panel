@@ -1,7 +1,6 @@
 name: VPN engine integration build
 on:
-  push:
-    branches: ["integration/real-vpn-engine"]
+  workflow_dispatch:
   pull_request:
     branches: [main]
 permissions:
