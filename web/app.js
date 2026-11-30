@@ -145,7 +145,7 @@ function renderRecentConnections(){
   rates.append(down,up);item.append(mark,meta,rates);target.append(item);
  }
 }
-async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR");renderRecentConnections()}
+async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");const enabledInbounds=inbounds.filter(x=>x&&((x.enable===true)||(x.enable===1)||(x.enable==="true"))).length;$("inbound-count").textContent=enabledInbounds.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR");renderRecentConnections()}
 function startLiveRefresh(){
  if(pollTimer!==null)return;
  pollTimer=setInterval(async()=>{
