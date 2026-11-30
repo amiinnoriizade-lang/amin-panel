@@ -66,6 +66,12 @@ func TestOnlineAndLastOnlineUseAminUIEndpoints(t *testing.T) {
 	if last["alice"] != 1730000000 { t.Fatalf("last online=%v", last) }
 }
 
+func TestEngineProtocolAllowlistMatchesPanelCatalog(t *testing.T) {
+	for _, protocol := range []string{"hysteria", "hysteria2", "tuic", "naive", "vless", "vmess", "trojan", "shadowsocks", "wireguard", "wg-c", "awg"} {
+		if !validProtocol(protocol) { t.Errorf("validProtocol(%q) = false", protocol) }
+	}
+}
+
 func TestAddInboundValidatesProtocolAndJSON(t *testing.T){
 	c:=&Client{}
 	_,err:=c.AddInbound(InboundInput{Name:"vpn",Protocol:"unknown",Port:443})
