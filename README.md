@@ -10,9 +10,9 @@ This is a separate repository and a native Go application. It does not embed Ami
 - PBKDF2-HMAC-SHA256 password hashing and server-side expiring sessions.
 - Persistent JSON state with atomic file replacement.
 - Persian RTL neon/electric dashboard.
-- Protected bridge to the pinned AminUI engine for real inbound list/create/delete.
+- Authenticated bridge to the pinned AminUI engine for real inbound list/create/delete.
 - Protected client list/create/update/delete operations through the engine API.
-- Protocol-aware client identity mapping and structured client fields for credentials, enable state, quota, expiry, IP limit and comment.
+- Protocol-aware client identity mapping and structured client fields for credentials, enable state, quota, expiry, IP limit and comment.\n- AminUI online-client and last-online lookups, plus five-second traffic polling with estimated upload/download rates from engine counters.
 - CI tests for Go packages, frontend JavaScript syntax and native panel build.
 - GitHub Actions build of the pinned VPN engine for Ubuntu amd64.
 
@@ -20,7 +20,7 @@ This is a separate repository and a native Go application. It does not embed Ami
 
 - Node agent enrollment, mutual authentication, heartbeats and remote-node command execution. Node records in this build are local metadata only.
 - Automatic installation, configuration and lifecycle supervision of the engine from the AMIN PANEL installer.
-- Live online-session indicators and real-time speed display.
+- Per-membership online status and per-protocol E2E validation. Current speed is an estimate based on sampled counters, not packet-level telemetry.
 - Full end-to-end create/connect/traffic/revoke verification for every protocol and for remote nodes.
 - Production hardening such as rate limiting, MFA, audit logging, backup/restore and upgrade rollback.
 
