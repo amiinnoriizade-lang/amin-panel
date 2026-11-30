@@ -83,6 +83,7 @@ function openInboundEditor(inbound){
  $("data-form").innerHTML=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP","listen","text",false)+'<label class="field check-field"><input name="enabled" type="checkbox"> اینباند فعال باشد</label><label class="field">تنظیمات پروتکل (JSON)<textarea name="settings" rows="7"></textarea></label><label class="field">تنظیمات انتقال / TLS / Reality (JSON)<textarea name="streamSettings" rows="7"></textarea></label><label class="field">تنظیمات Sniffing (JSON)<textarea name="sniffing" rows="4"></textarea></label><button class="primary" type="submit">ذخیره تغییرات</button>';
  const form=$("data-form"),picker=form.elements.protocol;
  picker.value=protocolList.some(x=>x[0]===currentProtocol)?currentProtocol:inbound.protocol;
+ picker.disabled=true;
  form.elements.name.value=inbound.remark||"";
  form.elements.port.value=Number(inbound.port)||"";
  form.elements.listen.value=inbound.listen||"";
@@ -92,7 +93,7 @@ function openInboundEditor(inbound){
  form.elements.sniffing.value=JSON.stringify(parseEngineJSON(inbound.sniffing,{}),null,2);
  const originalProtocol=picker.value;
  picker.addEventListener("change",()=>{if(picker.value===originalProtocol)return;const d=inboundDefaults(picker.value);form.elements.settings.value=JSON.stringify(d.settings,null,2);form.elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);form.elements.sniffing.value=JSON.stringify(d.sniffing,null,2)});
- $("modal-error").textContent="";$("modal").classList.remove("hidden");
+ $("modal-error").textContent="تغییر پروتکل درجا مجاز نیست؛ برای تغییر پروتکل، اینباند را حذف و با پروتکل جدید ایجاد کن.";$("modal").classList.remove("hidden");
  form.onsubmit=async e=>{
   e.preventDefault();$("modal-error").textContent="";
   let settings,streamSettings,sniffing;
