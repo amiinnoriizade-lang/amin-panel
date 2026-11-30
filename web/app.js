@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 const protocolList=[["pptp","PPTP"],["l2tp-raw","L2TP RAW"],["l2tp","L2TP / IPsec"],["openvpn","OpenVPN"],["openconnect","OpenConnect"],["sstp","SSTP"],["ikev2","IKEv2 / IPsec"],["wg-c","WireGuard (kernel)"],["amneziawg","AmneziaWG"],["gre","GRE"],["mtproto","MTProto Proxy"],["ssh","SSH Tunnel"],["wireguard","WireGuard (Xray)"],["vless","VLESS"],["vmess","VMess"],["trojan","Trojan"],["shadowsocks","Shadowsocks"],["anytls","AnyTLS"],["tuic","TUIC"],["naive","Naive"],["hysteria","Hysteria"],["hysteria2","Hysteria 2"]];
 let page="overview",nodes=[],inbounds=[],clients=[],engineError="",clientError="";
+let activeNode=null,nodeCapabilities=null,nodeSystem=null,remoteInbounds=[];
 let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false;
 async function api(url,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};if(opts.method&&opts.method!=="GET")headers["X-AMIN-REQUEST"]="1";const r=await fetch(url,{...opts,headers,credentials:"same-origin"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"درخواست انجام نشد");return d}
 function showAuth(setup){$("auth").classList.remove("hidden");$("app").classList.add("hidden");$("auth-caption").textContent=setup?"ساخت حساب مدیر اصلی (حداقل ۱۲ نویسه برای رمز عبور)":"ورود به مرکز مدیریت شبکه";$("auth-submit").textContent=setup?"ساخت مدیر و ورود":"ورود امن";$("password").autocomplete=setup?"new-password":"current-password"}
@@ -41,7 +42,7 @@ function render(){
  const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};
  $("page-title").textContent=titles[page];
  $("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];
- $("add-action").classList.toggle("hidden",page==="overview"||page==="protocols");
+ $("add-action").classList.toggle("hidden",page==="overview"||page==="protocols"||(page==="nodes"&&!!activeNode));
  $("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";
  const notice=$("notice");
  notice.classList.toggle("hidden",!["overview","inbounds","nodes"].includes(page));
@@ -57,6 +58,7 @@ function render(){
  else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]]);
 }
 function renderNodes(){
+ if(activeNode){renderNodeInbounds();return}
  const wrap=$("view");wrap.replaceChildren();
  if(!nodes.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز نودی ثبت نشده است.";wrap.append(p);return}
  const t=document.createElement("table");t.className="data-table";
@@ -67,12 +69,87 @@ function renderNodes(){
   const tr=document.createElement("tr"),host=n.agentAddress||n.address;
   const last=n.lastSeen?new Date(n.lastSeen).toLocaleString("fa-IR"):"—";
   [n.name,n.address,(n.agentTLS?"https://":"http://")+host+":"+n.agentPort,n.status,last,n.agentVersion||"—"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
-  const td=document.createElement("td"),btn=document.createElement("button"),del=document.createElement("button");btn.className="primary";btn.textContent="بررسی سلامت";
+  const td=document.createElement("td"),manage=document.createElement("button"),btn=document.createElement("button"),del=document.createElement("button");
+  manage.className="primary";manage.textContent="مدیریت اینباندها";manage.addEventListener("click",()=>openNodeManagement(n));
+  btn.textContent="بررسی سلامت";
   btn.addEventListener("click",async()=>{btn.disabled=true;btn.textContent="در حال بررسی…";try{await api("/api/v1/nodes/"+encodeURIComponent(n.id)+"/health");nodes=await api("/api/v1/nodes");renderNodes()}catch(e){alert(e.message);nodes=await api("/api/v1/nodes");renderNodes()}});
   del.textContent="حذف ثبت";del.addEventListener("click",async()=>{if(!confirm("فقط اطلاعات ثبت‌شده این نود از پنل حذف شود؟ سرویس Agent روی سرور راه‌دور دست‌نخورده می‌ماند."))return;try{await api("/api/v1/nodes/"+encodeURIComponent(n.id),{method:"DELETE",body:"{}"});nodes=await api("/api/v1/nodes");renderNodes()}catch(e){alert(e.message)}});
-  td.append(btn,del);tr.append(td);b.append(tr);
+  td.append(manage,btn,del);tr.append(td);b.append(tr);
  });
  t.append(b);wrap.append(t);
+}
+async function openNodeManagement(node){
+ activeNode=node;nodeCapabilities=null;nodeSystem=null;remoteInbounds=[];
+ try{
+  const base="/api/v1/node-agent/"+encodeURIComponent(node.id);
+  [nodeCapabilities,nodeSystem,remoteInbounds]=await Promise.all([api(base+"/capabilities"),api(base+"/system"),api(base+"/inbounds")]);
+  renderNodeInbounds();
+ }catch(e){activeNode=null;alert("اتصال مدیریتی نود برقرار نشد: "+e.message);renderNodes()}
+}
+function nodeToolbar(title,backLabel,backAction,addLabel,addAction){
+ const wrap=$("view"),bar=document.createElement("div");bar.className="page-head";
+ const left=document.createElement("div"),h=document.createElement("h2");h.textContent=title;left.append(h);
+ const right=document.createElement("div"),back=document.createElement("button"),add=document.createElement("button");
+ back.textContent=backLabel;back.addEventListener("click",backAction);add.className="primary";add.textContent=addLabel;add.addEventListener("click",addAction);
+ right.append(back,add);bar.append(left,right);wrap.append(bar);
+}
+function renderNodeInbounds(){
+ const wrap=$("view");wrap.replaceChildren();
+ if(!activeNode){renderNodes();return}
+ nodeToolbar("مدیریت نود: "+activeNode.name,"بازگشت به نودها",()=>{activeNode=null;renderNodes()},"＋ افزودن اینباند",openNodeInboundForm);
+ const info=document.createElement("div");info.className="notice";
+ info.textContent="Agent "+(nodeCapabilities?.agentVersion||activeNode.agentVersion||"—")+" · Xray management: "+(nodeCapabilities?.xrayManagement?"فعال":"غیرفعال")+" · این Agent فعلاً برای کاربران راه‌دور سهمیه حجم و تاریخ انقضا اعمال نمی‌کند.";
+ wrap.append(info);
+ if(!Array.isArray(remoteInbounds)||!remoteInbounds.length){const p=document.createElement("div");p.className="empty";p.textContent="روی این نود هنوز Inbound ثبت نشده است.";wrap.append(p);return}
+ const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");
+ ["Tag","پروتکل","پورت","کاربران","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);
+ const b=document.createElement("tbody");
+ remoteInbounds.forEach(inbound=>{
+  const tr=document.createElement("tr"),settings=parseEngineJSON(inbound.settings,{}),users=Array.isArray(settings.clients)?settings.clients:[];
+  [inbound.tag,inbound.protocol,inbound.port,users.length].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
+  const td=document.createElement("td"),usersBtn=document.createElement("button"),del=document.createElement("button");
+  usersBtn.className="primary";usersBtn.textContent="مدیریت کاربران";usersBtn.addEventListener("click",()=>renderNodeClients(inbound));
+  del.textContent="حذف Inbound";del.addEventListener("click",async()=>{if(!confirm("اینباند "+inbound.tag+" و همه کاربران آن حذف شود؟"))return;try{await api("/api/v1/node-agent/"+encodeURIComponent(activeNode.id)+"/inbounds/"+encodeURIComponent(inbound.tag),{method:"DELETE",body:"{}"});remoteInbounds=await api("/api/v1/node-agent/"+encodeURIComponent(activeNode.id)+"/inbounds");renderNodeInbounds()}catch(e){alert(e.message)}});
+  td.append(usersBtn,del);tr.append(td);b.append(tr);
+ });
+ t.append(b);wrap.append(t);
+}
+function renderNodeClients(inbound){
+ const wrap=$("view");wrap.replaceChildren();
+ nodeToolbar("کاربران "+inbound.tag,"بازگشت به Inboundها",renderNodeInbounds,"＋ افزودن کاربر",()=>openNodeClientForm(inbound));
+ const settings=parseEngineJSON(inbound.settings,{}),users=Array.isArray(settings.clients)?settings.clients:[];
+ const note=document.createElement("div");note.className="notice";note.textContent="Agent راه‌دور فقط ساخت و حذف کاربران پایه را پشتیبانی می‌کند؛ سهمیه حجم، تاریخ انقضا، QR و لینک اشتراک در این نسخه پیاده‌سازی نشده است.";wrap.append(note);
+ if(!users.length){const p=document.createElement("div");p.className="empty";p.textContent="کاربری در این Inbound وجود ندارد.";wrap.append(p);return}
+ const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");
+ ["ایمیل","شناسه / رمز","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);
+ const b=document.createElement("tbody");
+ users.forEach(user=>{
+  const tr=document.createElement("tr"),email=String(user.email||"—"),credential=String(user.id||user.password||"—");
+  [email,credential].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.append(td)});
+  const td=document.createElement("td"),del=document.createElement("button");del.textContent="حذف کاربر";
+  del.addEventListener("click",async()=>{if(!confirm("کاربر "+email+" از این Inbound حذف شود؟"))return;try{await api("/api/v1/node-agent/"+encodeURIComponent(activeNode.id)+"/inbounds/"+encodeURIComponent(inbound.tag)+"/clients?email="+encodeURIComponent(email),{method:"DELETE",body:"{}"});remoteInbounds=await api("/api/v1/node-agent/"+encodeURIComponent(activeNode.id)+"/inbounds");const updated=remoteInbounds.find(x=>x.tag===inbound.tag);if(updated)renderNodeClients(updated);else renderNodeInbounds()}catch(e){alert(e.message)}});
+  td.append(del);tr.append(td);b.append(tr);
+ });
+ t.append(b);wrap.append(t);
+}
+function openNodeInboundForm(){
+ if(!activeNode)return;
+ $("modal-error").textContent="";$("modal-title").textContent="ساخت Inbound روی "+activeNode.name;
+ const protocols=["vless","vmess","trojan","shadowsocks"];
+ $("data-form").innerHTML=field("Tag","tag")+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP","listen","text",false,'value="0.0.0.0"')+'<label class="field">پروتکل<select name="protocol">'+protocols.map(p=>'<option value="'+p+'">'+p.toUpperCase()+'</option>').join("")+'</select></label><label class="field">Settings JSON<textarea name="settings" rows="6"></textarea></label><label class="field">Stream Settings JSON<textarea name="streamSettings" rows="5"></textarea></label><label class="field">Sniffing JSON<textarea name="sniffing" rows="3"></textarea></label><button class="primary" type="submit">ساخت روی نود</button>';
+ const picker=$("data-form").elements.protocol,apply=()=>{const d=inboundDefaults(picker.value);$("data-form").elements.settings.value=JSON.stringify(d.settings,null,2);$("data-form").elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);$("data-form").elements.sniffing.value=JSON.stringify(d.sniffing,null,2)};
+ picker.addEventListener("change",apply);apply();
+ $("modal").classList.remove("hidden");
+ $("data-form").onsubmit=async e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target).entries());try{const body={tag:obj.tag,port:Number(obj.port),listen:obj.listen||"0.0.0.0",protocol:obj.protocol,settings:JSON.parse(obj.settings||"{}"),streamSettings:JSON.parse(obj.streamSettings||"{}"),sniffing:JSON.parse(obj.sniffing||"{}")};await api("/api/v1/node-agent/"+encodeURIComponent(activeNode.id)+"/inbounds",{method:"POST",body:JSON.stringify(body)});$("modal").classList.add("hidden");remoteInbounds=await api("/api/v1/node-agent/"+encodeURIComponent(activeNode.id)+"/inbounds");renderNodeInbounds()}catch(err){$("modal-error").textContent=err.message||"تنظیمات JSON معتبر نیست"}};
+}
+function openNodeClientForm(inbound){
+ const protocol=String(inbound.protocol||"").toLowerCase();
+ if(!["vless","vmess","trojan","shadowsocks"].includes(protocol)){alert("این Agent فقط VLESS، VMess، Trojan و Shadowsocks را برای مدیریت کاربر پشتیبانی می‌کند.");return}
+ $("modal-error").textContent="";$("modal-title").textContent="افزودن کاربر روی "+inbound.tag;
+ const credentialField=["vless","vmess"].includes(protocol)?field("UUID کاربر","id","text",true,'value="'+randomUUID()+'"'):field("رمز کاربر","password","text",true,'value="'+randomToken(24)+'"');
+ $("data-form").innerHTML=field("ایمیل / نام کاربر","email")+credentialField+(["vless","vmess"].includes(protocol)?field("Flow (اختیاری)","flow","text",false):"")+'<p class="muted">این Agent سهمیه حجم و تاریخ انقضا اعمال نمی‌کند.</p><button class="primary" type="submit">ساخت کاربر</button>';
+ $("modal").classList.remove("hidden");
+ $("data-form").onsubmit=async e=>{e.preventDefault();const f=e.target,body={email:f.elements.email.value.trim()};if(["vless","vmess"].includes(protocol)){body.id=f.elements.id.value.trim();body.level=0;body.alterId=0;body.flow=f.elements.flow?.value||"";body.security="auto"}else{body.password=f.elements.password.value;body.level=0}try{await api("/api/v1/node-agent/"+encodeURIComponent(activeNode.id)+"/inbounds/"+encodeURIComponent(inbound.tag)+"/clients",{method:"POST",body:JSON.stringify(body)});$("modal").classList.add("hidden");alert("کاربر ساخته شد.\nایمیل: "+body.email+"\n"+(body.id?"UUID: "+body.id:"رمز: "+body.password));remoteInbounds=await api("/api/v1/node-agent/"+encodeURIComponent(activeNode.id)+"/inbounds");const updated=remoteInbounds.find(x=>x.tag===inbound.tag);if(updated)renderNodeClients(updated)}catch(err){$("modal-error").textContent=err.message}};
 }
 function table(head,rows){const wrap=$("view");wrap.replaceChildren();if(!rows.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز موردی ثبت نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const thead=document.createElement("thead"),tr=document.createElement("tr");head.forEach(v=>{const th=document.createElement("th");th.textContent=v;tr.append(th)});thead.append(tr);t.append(thead);const body=document.createElement("tbody");rows.forEach(row=>{const tr=document.createElement("tr");row.forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});body.append(tr)});t.append(body);wrap.append(t)}
 function parseEngineJSON(value,fallback={}){
