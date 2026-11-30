@@ -104,7 +104,7 @@ function render(){
  notice.classList.toggle("hidden",!["overview","inbounds","nodes"].includes(page));
  if(page==="overview") notice.textContent="موتور VPN همراه AMIN PANEL نصب و به‌صورت سرویس مستقل مدیریت می‌شود؛ API مدیریتی آن فقط روی localhost در دسترس است و برای استفاده نیازی به نصب پنل دیگری نیست. آزمون اتصال واقعی همه پروتکل‌ها و کنترل کامل نودهای راه دور هنوز تکمیل نشده است.";
  else if(page==="inbounds") notice.textContent="عملیات اینباندها مستقیماً از طریق API موتور همراه AMIN PANEL انجام می‌شود. تغییر پروتکل یک Inbound به‌صورت درجا مجاز نیست؛ برای تغییر پروتکل باید آن را حذف و دوباره ایجاد کنید.";
- else if(page==="nodes") notice.textContent="نودهای دارای Agent معتبر اکنون از داخل پنل قابلیت مشاهده سلامت، مشخصات سیستم، فهرست و ساخت/حذف Inbound و ساخت/حذف کاربران پایه VLESS، VMess، Trojan و Shadowsocks را دارند. سهمیه و انقضا، QR/لینک، آمار ترافیک هر کاربر، و نصب/جفت‌سازی خودکار Agent هنوز تکمیل نشده است.";
+ else if(page==="nodes") notice.textContent="نودهای ثبت‌شده پس از دریافت موقعیت IP عمومی روی نقشه جهان نمایش داده می‌شوند. مدیریت Agent و قابلیت‌های راه‌دور به وضعیت اتصال واقعی Agent وابسته است.";
  $("protocol-grid").classList.toggle("hidden",page!=="protocols");
  $("view").classList.toggle("hidden",page==="protocols"||page==="overview");
  document.querySelectorAll(".hero,.stats,.dashboard-grid").forEach(el=>el.classList.toggle("hidden",page!=="overview"));
