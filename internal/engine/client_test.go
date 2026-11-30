@@ -65,6 +65,9 @@ func TestRawL2TPMapsToEngineL2TPSettings(t *testing.T){
 func TestClientLifecycleUsesRealEngineRoutes(t *testing.T){
 	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path=="/panel/panel/api/inbounds/list"{
+			_,_=w.Write([]byte(`{"success":true,"obj":[{"id":3,"protocol":"vless"}]}`));return
+		}
 		if r.URL.Path=="/panel/panel/api/clients/list"{
 			if r.URL.Query().Get("page")!="1"||r.URL.Query().Get("size")!="100"{t.Errorf("unexpected list query: %s",r.URL.RawQuery)}
 			_,_=w.Write([]byte(`{"success":true,"obj":{"total":0,"list":[]}}`));return
