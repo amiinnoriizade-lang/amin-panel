@@ -92,6 +92,9 @@ func TestHealth(t *testing.T) {
 }
 
 func TestCapabilitiesDoNotClaimUnimplementedProtocols(t *testing.T) {
+	t.Setenv("AMIN_ENGINE_BASE_URL","")
+	t.Setenv("AMIN_ENGINE_USERNAME","")
+	t.Setenv("AMIN_ENGINE_PASSWORD","")
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/capabilities", nil)
 	w := httptest.NewRecorder()
 	New().ServeHTTP(w, r)
@@ -100,6 +103,7 @@ func TestCapabilitiesDoNotClaimUnimplementedProtocols(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil { t.Fatal(err) }
 	protocols, ok := body["protocols"].([]any)
 	if !ok || len(protocols) != 0 { t.Fatalf("foundation must not advertise unimplemented protocols: %#v", body["protocols"]) }
+	if body["engineBridge"] != true || body["engineConfigured"] != false { t.Fatalf("unexpected engine capability status: %#v",body) }
 }
 
 func TestFlattenEngineClientsUsesProtocolIdentityAndInbound(t *testing.T) {
@@ -131,4 +135,17 @@ func TestEngineProtocolAllowlistIncludesXrayAndVPNProtocols(t *testing.T) {
 			t.Errorf("validProtocol(%q) = false", protocol)
 		}
 	}
+}
+
+
+func TestCapabilitiesReportConfiguredEngineWithoutClaimingProtocolAcceptance(t *testing.T) {
+	t.Setenv("AMIN_ENGINE_BASE_URL","http://127.0.0.1:2053/panel")
+	t.Setenv("AMIN_ENGINE_USERNAME","admin")
+	t.Setenv("AMIN_ENGINE_PASSWORD","test-secret")
+	r:=httptest.NewRequest(http.MethodGet,"/api/v1/capabilities",nil)
+	w:=httptest.NewRecorder();New().ServeHTTP(w,r)
+	var body map[string]any
+	if err:=json.Unmarshal(w.Body.Bytes(),&body);err!=nil{t.Fatal(err)}
+	if body["engineConfigured"]!=true||body["engineBridge"]!=true{t.Fatalf("engine was not reported configured: %#v",body)}
+	if protocols,ok:=body["protocols"].([]any);!ok||len(protocols)!=0{t.Fatalf("unverified protocols were advertised: %#v",body["protocols"])}
 }
