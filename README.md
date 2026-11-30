@@ -4,28 +4,27 @@ Independent VPN and server management platform with a Persian RTL neon-electric 
 
 This is a separate repository and a native Go application. It does not embed AminUI as its panel or control plane.
 
-## Implemented in the current development build
+## Implemented in the current development branch
 
-- Native Go HTTP service and health endpoint.
-- First-run administrator setup and password login.
+- Native Go HTTP service, health endpoint, first-run administrator setup and password login.
 - PBKDF2-HMAC-SHA256 password hashing and server-side expiring sessions.
 - Persistent JSON state with atomic file replacement.
-- Authenticated node metadata registration and inbound metadata definitions.
-- Responsive Persian RTL dashboard with neon/electric visual styling.
-- CI tests for authentication, setup-once behavior, protected API routes and native build.
-- systemd unit and local installer skeleton.
+- Persian RTL neon/electric dashboard.
+- Protected bridge to the pinned AminUI engine for real inbound list/create/delete.
+- Protected client list/create/update/delete operations through the engine API.
+- Protocol-aware client identity mapping and structured client fields for credentials, enable state, quota, expiry, IP limit and comment.
+- CI tests for Go packages, frontend JavaScript syntax and native panel build.
+- GitHub Actions build of the pinned VPN engine for Ubuntu amd64.
 
-## Not implemented yet
+## Still incomplete — do not treat as production-ready
 
-The following are product targets, **not operational features in this build**:
+- Node agent enrollment, mutual authentication, heartbeats and remote-node command execution. Node records in this build are local metadata only.
+- Automatic installation, configuration and lifecycle supervision of the engine from the AMIN PANEL installer.
+- Live online-session indicators and real-time speed display.
+- Full end-to-end create/connect/traffic/revoke verification for every protocol and for remote nodes.
+- Production hardening such as rate limiting, MFA, audit logging, backup/restore and upgrade rollback.
 
-- Node agent enrollment, mutual authentication, heartbeats or remote command execution.
-- Actual VPN daemon installation, configuration or lifecycle management.
-- Client provisioning, revocation, online status, live speed or traffic accounting.
-- Working adapters for PPTP, L2TP RAW, L2TP/IPsec, OpenVPN, OpenConnect, SSTP, IKEv2, WireGuard, AmneziaWG, GRE, MTProto Proxy and SSH.
-- Production-grade rate limiting, MFA, audit logging, backup/restore and upgrade rollback.
-
-The branch `integration/real-vpn-engine` pins the real AMIN VPN engine source and includes a backend session client plus protected API routes for real inbound list/create/delete. These routes call the engine and report errors when it is unavailable; they do not fake a successful operation. The engine is not yet automatically installed or launched by the AMIN PANEL installer, and client provisioning, remote-node orchestration and end-to-end tunnel tests remain unfinished. Do not use this build to sell or serve customer VPN accounts.
+The branch `integration/real-vpn-engine` pins the source from `amiinnoriizade-lang/amin-vpn-ui` at `de0919d5716198b28268e2c82fee3d8b85db0040`. The current GitHub Actions engine artifact is built from that pinned source. Engine API calls are real and return errors when the engine is unavailable; a successful CI build is not proof of a working VPN tunnel. Do not use this development build to sell or serve customer VPN accounts.
 
 ## Development
 
