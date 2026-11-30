@@ -78,7 +78,7 @@ func TestNodeHealthProbeUpdatesStoredNodeStatus(t *testing.T) {
 	if removeRec.Code!=http.StatusOK{t.Fatalf("node delete status=%d body=%s",removeRec.Code,removeRec.Body.String())}
 	listAfter:=httptest.NewRecorder()
 	h.ServeHTTP(listAfter,list)
-	if listAfter.Code!=http.StatusOK||listAfter.Body.String()!="[]\\n"{t.Fatalf("node was not removed: status=%d body=%s",listAfter.Code,listAfter.Body.String())}
+	if listAfter.Code!=http.StatusOK||listAfter.Body.String()!="[]\n"{t.Fatalf("node was not removed: status=%d body=%s",listAfter.Code,listAfter.Body.String())}
 }
 
 func TestHealth(t *testing.T) {
