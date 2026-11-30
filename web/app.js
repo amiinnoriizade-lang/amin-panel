@@ -641,8 +641,17 @@ function inboundDefaults(protocol){
   case "tuic":return {settings:{clients:[],congestionControl:"cubic",authTimeout:3,zeroRttHandshake:false,heartbeat:10,udpTimeout:60},streamSettings:emptyStream,sniffing};
   case "hysteria":
   case "hysteria2":return {settings:{version:2,clients:[]},streamSettings:emptyStream,sniffing};
+  case "l2tp":return {settings:{ipsecEnable:true,ipsecPsk:randomToken(16),allowRaw:false,clientToClient:false,crossInbound:false,ipRanges:[],dns1:"8.8.8.8",dns2:"8.8.4.4",mtu:1400,userLimit:10,userLimitStrategy:"accept",clients:[],externalProxy:[]},streamSettings:{},sniffing:{}};
+  case "openvpn":return {settings:{udpEnable:true,tcpEnable:true,tcpPort:1194,separatePorts:false,tlsUseFile:false,caCertFile:"",serverCertFile:"",serverKeyFile:"",tlsCryptFile:"",tlsCryptEnable:true,friendlyName:"",dns1:"8.8.8.8",dns2:"8.8.4.4",mtu:1500,caCert:"",caKey:"",serverCert:"",serverKey:"",tlsCrypt:"",clients:[],externalProxy:[],cipherMode:"new",ciphers:["AES-256-GCM","AES-128-GCM","CHACHA20-POLY1305"],clientToClient:false,crossInbound:false,ipRanges:[],userLimit:10,userLimitStrategy:"accept"},streamSettings:{},sniffing:{}};
   default:return {settings:{},streamSettings:emptyStream,sniffing};
  }
+}
+function inboundProtocolFields(protocol){
+ const base='<div class="inbound-section"><h4>هویت و پورت</h4>'+field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("")+'</select></label>'+field("پورت اصلی","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'</div>';
+ if(protocol==="l2tp")return base+'<div class="inbound-section"><h4>تنظیمات L2TP / IPsec</h4><label class="field check-field"><input name="ipsecEnable" type="checkbox" checked> فعال‌سازی IPsec (پیشنهادی)</label>'+field("IPsec Pre-shared Key","ipsecPsk","text",true,'autocomplete="off"')+'<label class="field check-field"><input name="allowRaw" type="checkbox"> اجازه L2TP خام بدون IPsec (ناامن)</label>'+field("محدوده IP کاربران (هر خط یک Range یا CIDR)","ipRanges","text",false,'placeholder="خالی = تخصیص خودکار"')+field("DNS 1","dns1","text",false,'value="8.8.8.8"')+field("DNS 2","dns2","text",false,'value="8.8.4.4"')+field("MTU","mtu","number",true,'value="1400" min="1000" max="1500"')+field("حداکثر دستگاه همزمان هر کاربر (۰ = بدون سقف)","userLimit","number",true,'value="10" min="0" max="64"')+'</div><p class="muted">L2TP/IPsec به UDP 500، 4500 و 1701 و تنظیم درست فایروال/NAT نیاز دارد. PSK باید با حساب‌های کاربران و سرویس IPsec هماهنگ باشد.</p>';
+ if(protocol==="openvpn")return base+'<div class="inbound-section"><h4>شبکه و انتقال OpenVPN</h4><label class="field check-field"><input name="udpEnable" type="checkbox" checked> فعال‌سازی UDP</label><label class="field check-field"><input name="tcpEnable" type="checkbox" checked> فعال‌سازی TCP</label><label class="field check-field"><input name="separatePorts" type="checkbox"> پورت جداگانه TCP</label>'+field("پورت TCP (در حالت پورت جداگانه)","tcpPort","number",false,'value="1194" min="1" max="65535"')+field("نام نمایشی پروفایل","friendlyName","text",false)+field("DNS 1","dns1","text",false,'value="8.8.8.8"')+field("DNS 2","dns2","text",false,'value="8.8.4.4"')+field("MTU","mtu","number",true,'value="1500" min="1200" max="1500")+'</div><div class="inbound-section"><h4>گواهی‌ها و رمزنگاری</h4><p class="muted">محتوای PEM گواهی CA، گواهی سرور و کلید خصوصی سرور را وارد کن. بدون گواهی معتبر، ساخت سرویس OpenVPN رد می‌شود.</p><label class="field">CA Certificate PEM<textarea name="caCert" rows="4" required placeholder="-----BEGIN CERTIFICATE-----"></textarea></label><label class="field">CA Private Key PEM<textarea name="caKey" rows="4" required placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><label class="field">Server Certificate PEM<textarea name="serverCert" rows="4" required placeholder="-----BEGIN CERTIFICATE-----"></textarea></label><label class="field">Server Private Key PEM<textarea name="serverKey" rows="4" required placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><label class="field check-field"><input name="tlsCryptEnable" type="checkbox" checked> فعال‌سازی TLS-Crypt</label><label class="field">TLS-Crypt Key (اختیاری در صورت غیرفعال بودن) <textarea name="tlsCrypt" rows="3"></textarea></label><label class="field">مجموعه رمزنگاری<select name="cipherMode"><option value="new">مدرن (پیشنهادی)</option><option value="all">سازگاری گسترده</option><option value="old">دستگاه‌های قدیمی</option></select></label></div>';
+ if(["vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria","hysteria2"].includes(protocol))return base+'<div class="inbound-section"><h4>انتقال و امنیت Xray</h4><div class="form-grid"><label class="field">انتقال<select name="transport"><option value="tcp">TCP</option><option value="ws">WebSocket</option><option value="grpc">gRPC</option></select></label><label class="field">امنیت اتصال<select name="security"><option value="none">بدون TLS</option><option value="tls">TLS</option><option value="reality">Reality</option></select></label></div>'+field("SNI / دامنه","serverName","text",false)+field("مسیر WebSocket","wsPath","text",false,'value="/"')+field("Host Header","wsHost","text",false)+field("نام سرویس gRPC","serviceName","text",false)+field("Fingerprint","fingerprint","text",false,'value="chrome"')+field("Reality Public Key","publicKey","text",false)+field("Reality Short ID","shortId","text",false)+field("TLS Certificate File","certificateFile","text",false)+field("TLS Key File","keyFile","text",false)+field("Reality Private Key","privateKey","text",false)+'</div><details class="advanced-json"><summary>تنظیمات پیشرفته JSON</summary><label class="field">Settings JSON<textarea name="settings" rows="5"></textarea></label><label class="field">Stream Settings JSON<textarea name="streamSettings" rows="5"></textarea></label><label class="field">Sniffing JSON<textarea name="sniffing" rows="3"></textarea></label></details>';
+ return base+'<div class="inbound-section"><h4>تنظیمات پروتکل</h4><p class="muted">این پروتکل هنوز فرم اختصاصی در AMIN PANEL ندارد. برای جلوگیری از ساخت پیکربندی ناقص، فعلاً فقط از طریق تنظیمات پیشرفته JSON قابل ارسال است.</p><details class="advanced-json" open><summary>تنظیمات JSON</summary><label class="field">Settings JSON<textarea name="settings" rows="6">{}</textarea></label></details></div>';
 }
 function openForm(kind){
  $("modal-error").textContent="";
@@ -656,14 +665,23 @@ function openForm(kind){
  }else if(kind==="nodes"){
   html=field("نام نمایشی نود","name")+field("IP عمومی / نمایشی نود","address")+field("آدرس اتصال Agent (برای تونل SSH مثلاً 127.0.0.1)","agentAddress","text",false,'placeholder="خالی = همان IP نود"')+field("پورت Agent","agentPort","number",true,'value="8787" min="1" max="65535"')+field("توکن امن Agent (حداقل ۳۲ نویسه)","agentToken","password",true,'minlength="32" autocomplete="new-password"')+'<label class="field check-field"><input name="agentTLS" type="checkbox"> اتصال Agent با HTTPS</label><p class="muted">HTTP فقط برای IP خصوصی یا localhost مجاز است. برای نود عمومی از HTTPS با گواهی معتبر استفاده کن.</p>';
  }else{
-  const opts=protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("");
-  html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<div class="form-grid"><label class="field">انتقال<select name="transport"><option value="tcp">TCP</option><option value="ws">WebSocket</option><option value="grpc">gRPC</option></select></label><label class="field">امنیت اتصال<select name="security"><option value="none">بدون TLS</option><option value="tls">TLS</option><option value="reality">Reality</option></select></label></div>'+field("SNI / دامنه","serverName","text",false)+field("مسیر WebSocket","wsPath","text",false,'value="/"')+field("Host Header","wsHost","text",false)+field("نام سرویس gRPC","serviceName","text",false)+field("Fingerprint","fingerprint","text",false,'value="chrome"')+field("Reality Public Key","publicKey","text",false)+field("Reality Short ID","shortId","text",false)+field("TLS Certificate File","certificateFile","text",false)+field("TLS Key File","keyFile","text",false)+field("Reality Private Key","privateKey","text",false)+'<details class="advanced-json"><summary>تنظیمات پیشرفته JSON (اختیاری)</summary><label class="field">Settings JSON<textarea name="settings" rows="5"></textarea></label><label class="field">Stream Settings JSON<textarea name="streamSettings" rows="5"></textarea></label><label class="field">Sniffing JSON<textarea name="sniffing" rows="3"></textarea></label></details><p class="muted">فرم ساده تنظیمات متداول را می‌سازد. برای TLS باید مسیر گواهی و کلید معتبر وارد شود؛ برای Reality کلید خصوصی سرور لازم است. پیش از استفاده، پورت و فایروال سرور را بررسی کن.</p>';
+  html=inboundProtocolFields("vless");
  }
  $("data-form").innerHTML=html+'<button class="primary" type="submit">ذخیره اطلاعات</button>';
  if(kind==="inbounds"){
-  const protocolPicker=$("data-form").elements.protocol;
-  const form=$("data-form");const applyDefaults=()=>{const d=inboundDefaults(protocolPicker.value);form.elements.settings.value=JSON.stringify(d.settings,null,2);form.elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);form.elements.sniffing.value=JSON.stringify(d.sniffing,null,2)};
-  protocolPicker.addEventListener("change",applyDefaults);applyDefaults();
+  const form=$("data-form");
+  const applyProtocol=protocol=>{
+   const name=form.elements.name?.value||"",port=form.elements.port?.value||"",listen=form.elements.listen?.value||"";
+   form.innerHTML=inboundProtocolFields(protocol)+'<button class="primary" type="submit">ساخت اینباند واقعی</button>';
+   form.elements.protocol.value=protocol;form.elements.name.value=name;form.elements.port.value=port;form.elements.listen.value=listen;
+   const d=inboundDefaults(protocol);
+   if(form.elements.ipsecPsk)form.elements.ipsecPsk.value=d.settings.ipsecPsk;
+   if(form.elements.settings)form.elements.settings.value=JSON.stringify(d.settings,null,2);
+   if(form.elements.streamSettings)form.elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);
+   if(form.elements.sniffing)form.elements.sniffing.value=JSON.stringify(d.sniffing,null,2);
+   if(form.elements.protocol)form.elements.protocol.addEventListener("change",e=>applyProtocol(e.target.value));
+  };
+  applyProtocol("vless");
  }
  if(kind==="clients"){
   const picker=$("data-form").querySelector('[name="inboundId"]');
@@ -695,14 +713,26 @@ function openForm(kind){
   }else{
    obj.port=Number(obj.port);obj.enabled=true;
    try{
-    obj.settings=JSON.parse(obj.settings||"{}");obj.streamSettings=JSON.parse(obj.streamSettings||"{}");obj.sniffing=JSON.parse(obj.sniffing||"{}");
-    const transport=obj.transport||"tcp",security=obj.security||"none",stream={network:transport,security};
-    if(transport==="ws")stream.wsSettings={path:obj.wsPath||"/",headers:obj.wsHost?{Host:obj.wsHost}:{}};
-    if(transport==="grpc")stream.grpcSettings={serviceName:obj.serviceName||"",multiMode:false};
-    if(security==="tls"){if(!obj.serverName||!obj.certificateFile||!obj.keyFile)throw Error("برای TLS دامنه، مسیر Certificate و مسیر Key الزامی است");stream.tlsSettings={serverName:obj.serverName,fingerprint:obj.fingerprint||"chrome",certificates:[{certificateFile:obj.certificateFile,keyFile:obj.keyFile}]};}
-    if(security==="reality"){if(!obj.serverName||!obj.privateKey)throw Error("برای Reality دامنه و Private Key الزامی است");stream.realitySettings={show:false,dest:obj.serverName+":443",xver:0,serverNames:[obj.serverName],privateKey:obj.privateKey,shortIds:obj.shortId?[obj.shortId]:[""],publicKey:obj.publicKey||""};}
-    obj.streamSettings=stream;
-   }catch(err){$("modal-error").textContent=err.message||"تنظیمات JSON معتبر نیست";return}
+    let settings={},streamSettings={},sniffing={};
+    if(obj.protocol==="l2tp"){
+     if(obj.ipsecEnable&&(!obj.ipsecPsk||obj.ipsecPsk.trim().length<8))throw Error("برای L2TP/IPsec یک PSK حداقل ۸ نویسه‌ای وارد کن");
+     settings={...inboundDefaults("l2tp").settings,ipsecEnable:!!e.target.elements.ipsecEnable.checked,ipsecPsk:obj.ipsecPsk||"",allowRaw:!!e.target.elements.allowRaw.checked,ipRanges:(obj.ipRanges||"").split(/[\\n,]+/).map(x=>x.trim()).filter(Boolean),dns1:obj.dns1||"8.8.8.8",dns2:obj.dns2||"8.8.4.4",mtu:Number(obj.mtu)||1400,userLimit:Number(obj.userLimit)||0,clients:[]};
+    }else if(obj.protocol==="openvpn"){
+     if(!e.target.elements.udpEnable.checked&&!e.target.elements.tcpEnable.checked)throw Error("حداقل یکی از UDP یا TCP باید فعال باشد");
+     if(!obj.caCert||!obj.caKey||!obj.serverCert||!obj.serverKey)throw Error("برای OpenVPN باید CA و Server Certificate و کلیدهای خصوصی PEM وارد شوند");
+     settings={...inboundDefaults("openvpn").settings,udpEnable:!!e.target.elements.udpEnable.checked,tcpEnable:!!e.target.elements.tcpEnable.checked,separatePorts:!!e.target.elements.separatePorts.checked,tcpPort:Number(obj.tcpPort)||obj.port,tlsCryptEnable:!!e.target.elements.tlsCryptEnable.checked,friendlyName:obj.friendlyName||"",dns1:obj.dns1||"8.8.8.8",dns2:obj.dns2||"8.8.4.4",mtu:Number(obj.mtu)||1500,caCert:obj.caCert,caKey:obj.caKey,serverCert:obj.serverCert,serverKey:obj.serverKey,tlsCrypt:obj.tlsCrypt||"",cipherMode:obj.cipherMode||"new",ciphers:obj.cipherMode==="new"?["AES-256-GCM","AES-128-GCM","CHACHA20-POLY1305"]:inboundDefaults("openvpn").settings.ciphers,clients:[]};
+    }else{
+     settings=inboundDefaults(obj.protocol).settings;
+     if(obj.settings)settings=JSON.parse(obj.settings);
+     const transport=obj.transport||"tcp",security=obj.security||"none";streamSettings={network:transport,security};
+     if(transport==="ws")streamSettings.wsSettings={path:obj.wsPath||"/",headers:obj.wsHost?{Host:obj.wsHost}:{}};
+     if(transport==="grpc")streamSettings.grpcSettings={serviceName:obj.serviceName||"",multiMode:false};
+     if(security==="tls"){if(!obj.serverName||!obj.certificateFile||!obj.keyFile)throw Error("برای TLS دامنه، مسیر Certificate و مسیر Key الزامی است");streamSettings.tlsSettings={serverName:obj.serverName,fingerprint:obj.fingerprint||"chrome",certificates:[{certificateFile:obj.certificateFile,keyFile:obj.keyFile}]};}
+     if(security==="reality"){if(!obj.serverName||!obj.privateKey)throw Error("برای Reality دامنه و Private Key الزامی است");streamSettings.realitySettings={show:false,dest:obj.serverName+":443",xver:0,serverNames:[obj.serverName],privateKey:obj.privateKey,shortIds:obj.shortId?[obj.shortId]:[""],publicKey:obj.publicKey||""};}
+     sniffing={enabled:false,destOverride:["http","tls","quic","fakedns"],metadataOnly:false,routeOnly:false};
+    }
+    obj.settings=settings;obj.streamSettings=streamSettings;obj.sniffing=sniffing;
+   }catch(err){$("modal-error").textContent=err.message||"تنظیمات پروتکل معتبر نیست";return}
   }
   try{
    const url=kind==="nodes"?"/api/v1/nodes":kind==="clients"?"/api/v1/engine/clients":"/api/v1/engine/inbounds";
