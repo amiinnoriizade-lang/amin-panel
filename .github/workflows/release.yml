@@ -63,6 +63,7 @@ jobs:
           mkdir -p "dist/${PKG}/engine"
           go build -trimpath -ldflags "-s -w -X github.com/amiinnoriizade-lang/amin-panel/internal/httpapi.Version=${VERSION}" -o "dist/${PKG}/amin-panel" ./cmd/amin-panel
           install -m 0755 dist/amin-vpn-engine "dist/${PKG}/engine/amin-vpn-engine"
+          (cd "dist/${PKG}/engine" && sha256sum amin-vpn-engine > amin-vpn-engine.sha256)
           cp -a web install.sh systemd "dist/${PKG}/"
           cp README.md LICENSE "dist/${PKG}/"
           tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
