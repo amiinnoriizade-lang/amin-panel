@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amiinnoriizade-lang/amin-panel/internal/store"
+	"github.com/amiinnoriizade-lang/amin-panel/internal/agent"
 	"github.com/amiinnoriizade-lang/amin-panel/internal/engine"
 )
 
@@ -23,6 +24,7 @@ func New() http.Handler {
 	dataPath:=os.Getenv("AMIN_PANEL_DATA")
 	if dataPath==""{dataPath="/var/lib/amin-panel/state.json"}
 	db,err:=store.Open(dataPath);if err!=nil{panic(err)}
+	vault,err:=agent.NewVault(dataPath);if err!=nil{panic(err)}
 	auth:=newAuth(db)
 	mux:=http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,response{"ok":true,"service":"amin-panel","version":Version,"time":time.Now().UTC().Format(time.RFC3339)})})
@@ -99,17 +101,17 @@ func New() http.Handler {
 	})))
 	mux.Handle("/api/v1/overview",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=db.Snapshot();writeJSON(w,http.StatusOK,response{"nodes":len(s.Nodes),"inbounds":len(s.Inbounds),"clients":len(s.Clients),"protocolAdaptersReady":0})})))
 	mux.Handle("/api/v1/nodes",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,db.Snapshot().Nodes);return}
+		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,publicNodes(db.Snapshot().Nodes));return}
 		if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
-		var in struct{Name string `json:"name"`;Address string `json:"address"`;AgentAddress string `json:"agentAddress"`;AgentPort int `json:"agentPort"`;AgentTLS bool `json:"agentTLS"`}
-		if json.NewDecoder(r.Body).Decode(&in)!=nil||len(strings.TrimSpace(in.Name))<2||len(in.Name)>80||net.ParseIP(in.Address)==nil||in.AgentPort<1||in.AgentPort>65535{writeJSON(w,http.StatusBadRequest,response{"error":"invalid node fields; use IP addresses and a valid agent port"});return}
+		var in struct{Name string `json:"name"`;Address string `json:"address"`;AgentAddress string `json:"agentAddress"`;AgentPort int `json:"agentPort"`;AgentTLS bool `json:"agentTLS"`;AgentToken string `json:"agentToken"`}
+		if json.NewDecoder(r.Body).Decode(&in)!=nil||len(strings.TrimSpace(in.Name))<2||len(in.Name)>80||net.ParseIP(in.Address)==nil||in.AgentPort<1||in.AgentPort>65535||len(strings.TrimSpace(in.AgentToken))<32{writeJSON(w,http.StatusBadRequest,response{"error":"invalid node fields; include IP addresses, a valid agent port and an agent token of at least 32 characters"});return}
 		agentAddress:=strings.TrimSpace(in.AgentAddress);if agentAddress==""{agentAddress=in.Address}
 		agentIP:=net.ParseIP(agentAddress)
 		if agentIP==nil{writeJSON(w,http.StatusBadRequest,response{"error":"agentAddress must be an IP address"});return}
 		if !agentAddressAllowed(agentIP,in.AgentTLS){writeJSON(w,http.StatusBadRequest,response{"error":"plain HTTP agents are allowed only on private or loopback IPs; use HTTPS for public agents"});return}
-		id:=newID();n:=store.Node{ID:id,Name:strings.TrimSpace(in.Name),Address:in.Address,AgentAddress:agentAddress,AgentPort:in.AgentPort,AgentTLS:in.AgentTLS,Status:"unpaired",CreatedAt:time.Now().UTC()}
+		id:=newID();encryptedToken,e:=vault.Encrypt(strings.TrimSpace(in.AgentToken));if e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not encrypt node token"});return};n:=store.Node{ID:id,Name:strings.TrimSpace(in.Name),Address:in.Address,AgentAddress:agentAddress,AgentPort:in.AgentPort,AgentTLS:in.AgentTLS,AgentTokenEncrypted:encryptedToken,Status:"unpaired",CreatedAt:time.Now().UTC()}
 		if e:=db.Update(func(s *store.State)error{s.Nodes=append(s.Nodes,n);return nil});e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"storage failure"});return}
-		writeJSON(w,http.StatusCreated,n)
+		writeJSON(w,http.StatusCreated,publicNode(n))
 	})))
 	mux.Handle("/api/v1/nodes/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		raw:=strings.TrimPrefix(r.URL.Path,"/api/v1/nodes/")
@@ -147,18 +149,27 @@ func New() http.Handler {
 			_ = db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="offline";s.Nodes[i].LastError=msg}};return nil})
 			writeJSON(w,http.StatusBadGateway,response{"error":msg});return
 		}
-		ok,okField:=health["ok"].(bool)
-		if !okField||!ok{
-			msg:="agent health response must contain ok=true"
+		healthOK := false
+		version, _ := health["version"].(string)
+		if ok, exists := health["ok"].(bool); exists && ok { healthOK = true }
+		if health["status"] == "ok" { healthOK = true }
+		if success, exists := health["success"].(bool); exists && success {
+			if obj, ok := health["obj"].(map[string]any); ok {
+				if service, _ := obj["service"].(string); service == "amin-node-agent" { healthOK = true }
+				if v, ok := obj["version"].(string); ok { version = v }
+			}
+		}
+		if !healthOK {
+			msg:="agent health response did not identify a healthy agent"
 			_ = db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="offline";s.Nodes[i].LastError=msg}};return nil})
 			writeJSON(w,http.StatusBadGateway,response{"error":msg,"health":health});return
 		}
 		now:=time.Now().UTC()
-		version,_:=health["version"].(string)
 		if e=db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="online";s.Nodes[i].AgentVersion=version;s.Nodes[i].LastSeen=&now;s.Nodes[i].LastError=""}};return nil});e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"failed to persist node health"});return}
 		node.Status="online";node.AgentVersion=version;node.LastSeen=&now;node.LastError=""
-		writeJSON(w,http.StatusOK,response{"node":node,"health":health,"checkedAt":now})
+		writeJSON(w,http.StatusOK,response{"node":publicNode(node),"health":health,"checkedAt":now})
 	})))
+	mux.Handle("/api/v1/node-agent/",auth.require(http.HandlerFunc(nodeAgentHandler(db,vault))))
 	mux.Handle("/api/v1/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,db.Snapshot().Inbounds);return}
 		if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
