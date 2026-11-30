@@ -36,7 +36,26 @@ function startLiveRefresh(){
   finally{pollBusy=false}
  },5000);
 }
-function render(){document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};$("page-title").textContent=titles[page];$("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];$("add-action").classList.toggle("hidden",page==="overview"||page==="protocols");$("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";$("notice").classList.toggle("hidden",page!=="overview"&&page!=="inbounds");$("protocol-grid").classList.toggle("hidden",page!=="protocols");$("view").classList.toggle("hidden",page==="protocols");if(page==="protocols"){renderProtocols();return}if(page==="nodes")renderNodes();else if(page==="inbounds")renderEngineInbounds();else if(page==="clients")renderEngineClients();else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]])}
+function render(){
+ document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
+ const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};
+ $("page-title").textContent=titles[page];
+ $("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];
+ $("add-action").classList.toggle("hidden",page==="overview"||page==="protocols");
+ $("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";
+ const notice=$("notice");
+ notice.classList.toggle("hidden",!["overview","inbounds","nodes"].includes(page));
+ if(page==="overview") notice.textContent="موتور VPN همراه AMIN PANEL نصب و به‌صورت سرویس مستقل مدیریت می‌شود؛ API مدیریتی آن فقط روی localhost در دسترس است و برای استفاده نیازی به نصب پنل دیگری نیست. آزمون اتصال واقعی همه پروتکل‌ها و کنترل کامل نودهای راه دور هنوز تکمیل نشده است.";
+ else if(page==="inbounds") notice.textContent="عملیات اینباندها مستقیماً از طریق API موتور همراه AMIN PANEL انجام می‌شود. تغییر پروتکل یک Inbound به‌صورت درجا مجاز نیست؛ برای تغییر پروتکل باید آن را حذف و دوباره ایجاد کنید.";
+ else if(page==="nodes") notice.textContent="وضعیت فعلی نودها: ثبت مشخصات و بررسی سلامت اولیه Agent. اجرای فرمان روی نود راه دور، جفت‌سازی امن، همگام‌سازی Inboundها و مدیریت کاربران نود هنوز تکمیل نشده است؛ وضعیت آنلاین به‌تنهایی به معنی کنترل کامل نود نیست.";
+ $("protocol-grid").classList.toggle("hidden",page!=="protocols");
+ $("view").classList.toggle("hidden",page==="protocols");
+ if(page==="protocols"){renderProtocols();return}
+ if(page==="nodes")renderNodes();
+ else if(page==="inbounds")renderEngineInbounds();
+ else if(page==="clients")renderEngineClients();
+ else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]]);
+}
 function renderNodes(){
  const wrap=$("view");wrap.replaceChildren();
  if(!nodes.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز نودی ثبت نشده است.";wrap.append(p);return}
