@@ -1,6 +1,7 @@
 name: Release packages
 on:
   push:
+    branches: ["integration/real-vpn-engine"]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
