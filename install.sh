@@ -20,7 +20,7 @@ if [[ ! -x "$ROOT/amin-panel" && ! -x "$ROOT/dist/amin-panel" && "${AMIN_INSTALL
   curl -fL --retry 3 "https://github.com/amiinnoriizade-lang/amin-panel/releases/latest/download/SHA256SUMS" -o "$TMP/SHA256SUMS"
   EXPECTED_SUM="$(awk '$2 == "dist/amin-panel-linux-amd64.tar.gz" {print $1}' "$TMP/SHA256SUMS")"
   [[ "$EXPECTED_SUM" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Release checksum entry is missing." >&2; exit 1; }
-  printf '%s  %s\\n' "$EXPECTED_SUM" "$TMP/amin-panel.tar.gz" | sha256sum -c -
+  printf '%s  %s\n' "$EXPECTED_SUM" "$TMP/amin-panel.tar.gz" | sha256sum -c -
   tar -xzf "$TMP/amin-panel.tar.gz" -C "$TMP"
   BUNDLE="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -name 'amin-panel-*' -print -quit)"
   [[ -n "$BUNDLE" && -x "$BUNDLE/amin-panel" && -x "$BUNDLE/engine/amin-vpn-engine" && -s "$BUNDLE/engine/amin-vpn-engine.sha256" ]] || { echo "Invalid release bundle: panel, VPN engine or engine checksum missing." >&2; exit 1; }
