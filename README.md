@@ -40,6 +40,22 @@ By default the service listens on `127.0.0.1:8090`. Set `AMIN_PANEL_ADDR` to cha
 
 Open the panel over HTTPS. On first visit, create the initial administrator account. Passwords must be at least 12 characters. The session cookie is Secure and is not sent over plain HTTP.
 
+## Live host dashboard configuration
+
+The authenticated `GET /api/v1/system/metrics` endpoint reads CPU usage, memory, root-filesystem usage, uptime, kernel/OS, CPU count and network-interface byte counters from the panel host. Rates are calculated from successive samples; the first sample is a baseline.
+
+The server city/country and flag are intentionally not guessed. To show the correct location and provider, add these optional values to `/etc/amin-panel/engine.env` and restart `amin-panel.service`:
+
+```sh
+AMIN_PANEL_LOCATION_CITY=Amsterdam
+AMIN_PANEL_LOCATION_COUNTRY=Netherlands
+AMIN_PANEL_LOCATION_CODE=NL
+AMIN_PANEL_PUBLIC_IP=203.0.113.10
+AMIN_PANEL_PROVIDER=Example-Hosting
+```
+
+Replace the example values with the actual server details. These settings are display metadata only; they do not change the network bind address.
+
 ## Standalone installation
 
 After a release is published, install the complete panel and bundled VPN engine on a supported Ubuntu/Debian host with:
