@@ -187,6 +187,19 @@ function renderProtocols(){const root=$("protocol-grid");root.replaceChildren();
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;render()}));
 $("add-action").addEventListener("click",()=>openForm(page));
 function field(label,name,type="text",required=true,extra=""){return '<label class="field">'+label+'<input name="'+name+'" type="'+type+'" '+(required?"required":"")+' '+extra+'></label>'}
+function inboundDefaults(protocol){
+ const emptyStream={};
+ const sniffing={enabled:false,destOverride:["http","tls","quic","fakedns"],metadataOnly:false,routeOnly:false};
+ switch(protocol){
+  case "vless":return {settings:{clients:[],decryption:"none",encryption:"none",fallbacks:[],flow:""},streamSettings:emptyStream,sniffing};
+  case "vmess":return {settings:{clients:[]},streamSettings:emptyStream,sniffing};
+  case "trojan":return {settings:{clients:[],fallbacks:[]},streamSettings:emptyStream,sniffing};
+  case "shadowsocks":return {settings:{method:"chacha20-ietf-poly1305",password:randomToken(16),network:"tcp,udp",clients:[],ivCheck:false},streamSettings:emptyStream,sniffing};
+  case "anytls":return {settings:{clients:[],paddingScheme:["stop=8","0=30-30","1=100-400","2=400-500,c,500-1000,c,500-1000,c,500-1000,c,500-1000","3=9-9,500-1000","4=500-1000","5=500-1000","6=500-1000","7=500-1000"]},streamSettings:emptyStream,sniffing};
+  case "tuic":return {settings:{clients:[],congestionControl:"cubic",authTimeout:3,zeroRttHandshake:false,heartbeat:10,udpTimeout:60},streamSettings:emptyStream,sniffing};
+  default:return {settings:{},streamSettings:emptyStream,sniffing};
+ }
+}
 function openForm(kind){
  $("modal-error").textContent="";
  $("data-form").replaceChildren();
@@ -200,9 +213,14 @@ function openForm(kind){
   html=field("نام نمایشی نود","name")+field("IP عمومی / نمایشی نود","address")+field("آدرس اتصال Agent (برای تونل SSH مثلاً 127.0.0.1)","agentAddress","text",false,'placeholder="خالی = همان IP نود"')+field("پورت Agent","agentPort","number",true,'value="8787" min="1" max="65535"')+'<label class="field check-field"><input name="agentTLS" type="checkbox"> اتصال Agent با HTTPS</label><p class="muted">HTTP فقط برای IP خصوصی یا localhost مجاز است. برای نود عمومی از HTTPS با گواهی معتبر استفاده کن.</p>';
  }else{
   const opts=protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("");
-  html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<label class="field">تنظیمات اختصاصی پروتکل (JSON)<textarea name="settings" rows="5">{}</textarea></label>';
+  html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<label class="field">تنظیمات پروتکل (JSON)<textarea name="settings" rows="7"></textarea></label><label class="field">تنظیمات انتقال / TLS / Reality (JSON)<textarea name="streamSettings" rows="7"></textarea></label><label class="field">تنظیمات Sniffing (JSON)<textarea name="sniffing" rows="4"></textarea></label><p class="muted">برای VLESS، VMess، Trojan، Shadowsocks، AnyTLS و TUIC پیش‌فرض معتبر اولیه بارگذاری می‌شود. برای TLS، Reality، gRPC، WebSocket و پروتکل‌های پیشرفته، streamSettings را متناسب با سرور تنظیم کن.</p>';
  }
  $("data-form").innerHTML=html+'<button class="primary" type="submit">ذخیره اطلاعات</button>';
+ if(kind==="inbounds"){
+  const protocolPicker=$("data-form").elements.protocol;
+  const applyDefaults=()=>{const d=inboundDefaults(protocolPicker.value);$("data-form").elements.settings.value=JSON.stringify(d.settings,null,2);$("data-form").elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);$("data-form").elements.sniffing.value=JSON.stringify(d.sniffing,null,2)};
+  protocolPicker.addEventListener("change",applyDefaults);applyDefaults();
+ }
  if(kind==="clients"){
   const picker=$("data-form").querySelector('[name="inboundId"]');
   const renderFields=()=>{
@@ -232,11 +250,11 @@ function openForm(kind){
    obj.inboundId=Number(obj.inboundId);
   }else{
    obj.port=Number(obj.port);obj.enabled=true;
-   try{obj.settings=JSON.parse(obj.settings||"{}")}catch{$("modal-error").textContent="JSON تنظیمات معتبر نیست";return}
+   try{obj.settings=JSON.parse(obj.settings||"{}");obj.streamSettings=JSON.parse(obj.streamSettings||"{}");obj.sniffing=JSON.parse(obj.sniffing||"{}")}catch{$("modal-error").textContent="یکی از بخش‌های JSON تنظیمات معتبر نیست";return}
   }
   try{
    const url=kind==="nodes"?"/api/v1/nodes":kind==="clients"?"/api/v1/engine/clients":"/api/v1/engine/inbounds";
-   const body=kind==="nodes"?obj:kind==="clients"?{inboundId:obj.inboundId,settings:{clients:[readClientEditor(e.target,inbounds.find(x=>Number(x.id)===obj.inboundId)?.protocol||"vless",{})]}}:{name:obj.name,protocol:obj.protocol,port:obj.port,listen:obj.listen||"",enabled:obj.enabled,settings:obj.settings};
+   const body=kind==="nodes"?obj:kind==="clients"?{inboundId:obj.inboundId,settings:{clients:[readClientEditor(e.target,inbounds.find(x=>Number(x.id)===obj.inboundId)?.protocol||"vless",{})]}}:{name:obj.name,protocol:obj.protocol,port:obj.port,listen:obj.listen||"",enabled:obj.enabled,settings:obj.settings,streamSettings:obj.streamSettings,sniffing:obj.sniffing};
    await api(url,{method:"POST",body:JSON.stringify(body)});
    $("modal").classList.add("hidden");await loadAll();render();
   }catch(err){$("modal-error").textContent=err.message}
