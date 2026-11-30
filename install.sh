@@ -20,7 +20,12 @@ if [[ ! -x "$ROOT/amin-panel" && ! -x "$ROOT/dist/amin-panel" && "${AMIN_INSTALL
   tar -xzf "$TMP/amin-panel.tar.gz" -C "$TMP"
   BUNDLE="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -name 'amin-panel-*' -print -quit)"
   [[ -n "$BUNDLE" && -x "$BUNDLE/amin-panel" && -x "$BUNDLE/engine/amin-vpn-engine" ]] || { echo "Invalid release bundle: panel or VPN engine missing." >&2; exit 1; }
-  exec env AMIN_INSTALL_BUNDLE=1 bash "$BUNDLE/install.sh"
+  set +e
+  env AMIN_INSTALL_BUNDLE=1 bash "$BUNDLE/install.sh"
+  INSTALL_STATUS=$?
+  set -e
+  rm -rf "$TMP"
+  exit "$INSTALL_STATUS"
 fi
 BIN="$ROOT/amin-panel"
 if [[ ! -x "$BIN" ]]; then BIN="$ROOT/dist/amin-panel"; fi
@@ -48,7 +53,7 @@ systemctl is-active --quiet amin-panel.service && WAS_ACTIVE=1 || true
 systemctl is-enabled --quiet amin-panel.service && WAS_ENABLED=1 || true
 systemctl is-active --quiet amin-panel-engine.service && ENGINE_WAS_ACTIVE=1 || true
 systemctl is-enabled --quiet amin-panel-engine.service && ENGINE_WAS_ENABLED=1 || true
-if [[ $HAD_BIN -eq 1 || $HAD_WEB -eq 1 || $HAD_UNIT -eq 1 ]]; then
+if [[ $HAD_BIN -eq 1 || $HAD_WEB -eq 1 || $HAD_UNIT -eq 1 || $HAD_ENGINE -eq 1 || $HAD_ENGINE_UNIT -eq 1 ]]; then
   install -d -o root -g root -m 0700 "$BACKUP_DIR"
   [[ ! -e /opt/amin-panel/amin-panel ]] || cp -a /opt/amin-panel/amin-panel "$BACKUP_DIR/amin-panel"
   [[ ! -d /opt/amin-panel/web ]] || cp -a /opt/amin-panel/web "$BACKUP_DIR/web"
@@ -81,7 +86,6 @@ install -o root -g root -m 0644 "$ROOT/systemd/amin-panel-engine.service" /etc/s
 
 # Provision the bundled AminUI engine on first install. Its own admin API is
 # bound to loopback only; the AMIN PANEL talks to it through a private session.
-ENGINE_DB="/var/lib/amin-panel/engine/vpn-ui.db"
 if ! grep -q '^AMIN_ENGINE_PASSWORD=.' /etc/amin-panel/engine.env 2>/dev/null; then
   export VPNUI_DB_FOLDER=/var/lib/amin-panel/engine
   export VPNUI_BIN_FOLDER=/var/lib/amin-panel/engine/bin
