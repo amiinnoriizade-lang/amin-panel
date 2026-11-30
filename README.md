@@ -71,3 +71,8 @@ The installer URL above is available from the development branch, but the releas
 ## License
 
 GNU GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+
+## Dashboard sharing and live map (preview branch)
+
+The RGB command-center preview includes locally generated QR codes, clipboard fallback, per-client subscription URLs with revocation, and server/node map markers based on public-IP geolocation. Subscription URLs are bearer links: anyone holding a URL can retrieve that client's encoded configuration, so revoke links that are no longer needed. Private node IPs are not geolocated. Connection URI generation currently covers VLESS, VMess, Trojan, Shadowsocks, AnyTLS, Hysteria2 and TUIC when the relevant inbound settings are available; profile-based protocols still require dedicated export support.
