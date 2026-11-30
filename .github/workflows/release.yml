@@ -108,7 +108,7 @@ jobs:
           cp -a web install.sh systemd "dist/${PKG}/"
           mkdir -p "dist/${PKG}/remote-node"
           install -m 0755 dist/amin-node-agent "dist/${PKG}/remote-node/amin-node-agent"
-          cp -a remote-node/install-node-agent.sh remote-node/amin-node-agent.service "dist/${PKG}/remote-node/"
+          cp -a remote-node/install-node-agent.sh remote-node/amin-node-agent.service remote-node/README.md "dist/${PKG}/remote-node/"
           cp README.md LICENSE "dist/${PKG}/"
           tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
           sha256sum dist/amin-panel-linux-amd64.tar.gz > dist/SHA256SUMS
