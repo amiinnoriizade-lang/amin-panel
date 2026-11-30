@@ -28,7 +28,7 @@ Configure the panel service in the root-managed, service-readable file `/etc/ami
 - `AMIN_ENGINE_USERNAME`
 - `AMIN_ENGINE_PASSWORD`
 
-The engine's built-in panel API is appended beneath that base path. The installer does not install or start AminUI; the engine must already be running and reachable at this URL. Plain HTTP is accepted only for loopback engine connections. If the engine is not configured, panel engine routes return `503`; they do not create pretend active inbounds or clients.
+The engine's built-in panel API is appended beneath that base path. The release bundle now includes the pinned AminUI executable. The installer initializes its private database, randomizes the engine's administrator credentials, binds the internal web listener to `127.0.0.1`, and writes this URL and credentials into `/etc/amin-panel/engine.env`. The `amin-panel-engine.service` unit runs the engine as root because its VPN daemons manage host networking. The AMIN PANEL control plane runs as the dedicated unprivileged `amin-panel` user. Plain HTTP is accepted only for loopback engine connections. If the engine is not configured, panel engine routes return `503`; they do not create pretend active inbounds or clients.
 
 ## Node agent scope
 
@@ -36,11 +36,11 @@ Node records can be registered as metadata and checked through a read-only `/hea
 
 ## Deployment boundary and remaining work
 
-The current systemd unit runs the panel unprivileged. The installer backs up the previous panel binary, web assets and unit before replacing them. It does not install or supervise the VPN engine.
+The AMIN PANEL web service runs unprivileged; the bundled AminUI engine has its own root-owned systemd service. The installer backs up the panel binary, engine binary, web assets and both units before replacement. The engine database and logs are isolated under `/var/lib/amin-panel/engine` and `/var/log/amin-panel/engine`.
 
 Before production, implement a root-owned, narrow engine service/socket; securely provision engine credentials; add authenticated node enrollment and heartbeat; bind panel objects to engine objects; add protocol-specific configuration validation; and pass real connection, accounting, quota, expiry, revocation, clean-install, upgrade and rollback tests.
 
-## Build the engine separately
+## Build the engine (release workflow)
 
 ```sh
 git submodule update --init --recursive
@@ -48,6 +48,6 @@ cd engine/amin-vpn-engine
 go version
 ```
 
-The dedicated GitHub Actions workflow uses Go 1.26.2, builds the pinned engine and nested daemons, verifies the executable version, and publishes a SHA-256 checksum. It is manually dispatched to avoid expensive duplicate builds on every panel change. The engine artifact is not currently installed by `install.sh`.
+The dedicated GitHub Actions workflow uses Go 1.26.2, builds the pinned engine and nested daemons, verifies the executable version, and publishes a SHA-256 checksum. It is manually dispatched to avoid expensive duplicate builds on every panel change. The tag-triggered release workflow compiles the panel and engine and assembles them into one installable archive. The manual engine workflow remains available for engine-only verification.
 
 The panel API build is not a replacement for `amin-vpn-engine`.
