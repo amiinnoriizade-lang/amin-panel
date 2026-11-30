@@ -1,0 +1,53 @@
+package httpapi
+
+import (
+	"bufio"
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+type hostSnapshot struct {
+	mu sync.Mutex
+	last time.Time
+	cpuTotal, cpuIdle uint64
+	netRX, netTX uint64
+}
+var hostMetrics hostSnapshot
+
+func readHostMetrics() map[string]any {
+	now:=time.Now()
+	out:=map[string]any{"cores":runtime.NumCPU(),"arch":runtime.GOARCH,"goVersion":runtime.Version()}
+	if b,e:=os.ReadFile("/etc/os-release");e==nil {
+		for _,line:=range strings.Split(string(b),"\n"){if strings.HasPrefix(line,"PRETTY_NAME="){out["os"]=strings.Trim(strings.TrimPrefix(line,"PRETTY_NAME="),"\"");break}}
+	}
+	if b,e:=os.ReadFile("/proc/sys/kernel/osrelease");e==nil{out["kernel"]=strings.TrimSpace(string(b))}
+	if b,e:=os.ReadFile("/proc/uptime");e==nil{f:=strings.Fields(string(b));if len(f)>0{if n,e:=strconv.ParseFloat(f[0],64);e==nil{out["uptimeSeconds"]=int64(n)}}}
+	var total,idle uint64
+	if f,e:=os.Open("/proc/stat");e==nil{sc:=bufio.NewScanner(f);if sc.Scan(){v:=strings.Fields(sc.Text());for i,x:=range v{if i==0{continue};n,_:=strconv.ParseUint(x,10,64);total+=n;if i==4||i==5{idle+=n}}};_ = f.Close()}
+	var memTotal,memAvail uint64
+	if f,e:=os.Open("/proc/meminfo");e==nil{sc:=bufio.NewScanner(f);for sc.Scan(){v:=strings.Fields(sc.Text());if len(v)<2{continue};n,_:=strconv.ParseUint(v[1],10,64);switch v[0]{case "MemTotal:":memTotal=n;case "MemAvailable:":memAvail=n}};_ = f.Close()}
+	if memTotal>0{used:=memTotal-memAvail;out["ram"] = map[string]any{"totalBytes":memTotal*1024,"usedBytes":used*1024,"percent":roundPercent(float64(used)/float64(memTotal)*100)}}
+	var fs syscall.Statfs_t
+	if e:=syscall.Statfs("/",&fs);e==nil{totalBytes:=fs.Blocks*uint64(fs.Bsize);freeBytes:=fs.Bavail*uint64(fs.Bsize);used:=totalBytes-freeBytes;if totalBytes>0{out["disk"]=map[string]any{"totalBytes":totalBytes,"usedBytes":used,"percent":roundPercent(float64(used)/float64(totalBytes)*100),"mount":"/"}}}
+	var rx,tx uint64
+	if f,e:=os.Open("/proc/net/dev");e==nil{sc:=bufio.NewScanner(f);for sc.Scan(){line:=strings.TrimSpace(sc.Text());if strings.Contains(line,":"){p:=strings.SplitN(line,":",2);name:=strings.TrimSpace(p[0]);if name=="lo"{continue};v:=strings.Fields(p[1]);if len(v)>8{a,_:=strconv.ParseUint(v[0],10,64);b,_:=strconv.ParseUint(v[8],10,64);rx+=a;tx+=b}}};_ = f.Close()}
+	hostMetrics.mu.Lock()
+	var cpu float64
+	if total>hostMetrics.cpuTotal&&idle>=hostMetrics.cpuIdle{dt:=total-hostMetrics.cpuTotal;di:=idle-hostMetrics.cpuIdle;if dt>0{cpu=roundPercent(float64(dt-di)/float64(dt)*100)}}
+	var rxRate,txRate float64
+	if !hostMetrics.last.IsZero(){seconds:=now.Sub(hostMetrics.last).Seconds();if seconds>0&&rx>=hostMetrics.netRX&&tx>=hostMetrics.netTX{rxRate=float64(rx-hostMetrics.netRX)/seconds;txRate=float64(tx-hostMetrics.netTX)/seconds}}
+	hostMetrics.last=now;hostMetrics.cpuTotal=total;hostMetrics.cpuIdle=idle;hostMetrics.netRX=rx;hostMetrics.netTX=tx
+	hostMetrics.mu.Unlock()
+	out["cpu"]=map[string]any{"percent":cpu}
+	out["network"]=map[string]any{"rxBytesPerSecond":rxRate,"txBytesPerSecond":txRate,"rxTotalBytes":rx,"txTotalBytes":tx}
+	out["location"]=map[string]any{"city":os.Getenv("AMIN_PANEL_LOCATION_CITY"),"country":os.Getenv("AMIN_PANEL_LOCATION_COUNTRY"),"countryCode":strings.ToUpper(os.Getenv("AMIN_PANEL_LOCATION_CODE")),"flag":countryFlag(os.Getenv("AMIN_PANEL_LOCATION_CODE"))}
+	out["sampledAt"]=now.UTC().Format(time.RFC3339)
+	return out
+}
+func roundPercent(v float64)float64{if v<0{return 0};if v>100{return 100};return float64(int(v*10+0.5))/10}
+func countryFlag(code string)string{code=strings.ToUpper(code);if len(code)!=2{return ""};a,b:=rune(code[0]),rune(code[1]);if a<'A'||a>'Z'||b<'A'||b>'Z'{return ""};return string([]rune{rune(0x1F1E6)+a-'A',rune(0x1F1E6)+b-'A'})}
