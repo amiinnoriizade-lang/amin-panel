@@ -103,6 +103,13 @@ function openInboundEditor(inbound){
  };
 }
 
+function clientIdentityValue(protocol,client){
+ const mode=clientMode(protocol);
+ if(mode==="password")return String(client.password||"");
+ if(mode==="auth")return String(client.auth||"");
+ if(mode==="shadowsocks")return String(client.email||"");
+ return String(client.id||"");
+}
 function clientMode(protocol){
  if(["l2tp","pptp","openvpn","openconnect","sstp","ikev2"].includes(protocol))return "userpass";
  if(["trojan","anytls","naive"].includes(protocol))return "password";
@@ -199,6 +206,7 @@ function openClientEditor({inboundId,protocol,identity,raw,email}){
   e.preventDefault();$("modal-error").textContent="";
   const client=readClientEditor(e.target,protocol,existing);
   if(!client.email){$("modal-error").textContent="نام کاربر الزامی است";return}
+  if(clientIdentityValue(protocol,client).includes("/")){$("modal-error").textContent="شناسه اتصال نباید شامل / باشد";return}
   if((clientMode(protocol)==="userpass"||protocol==="ssh")&&!client.password){$("modal-error").textContent="رمز عبور الزامی است";return}
   try{
    const url=isEdit?"/api/v1/engine/clients/"+inboundId+"/"+encodeURIComponent(identity):"/api/v1/engine/clients";
