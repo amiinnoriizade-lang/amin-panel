@@ -64,6 +64,12 @@ func New() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
 	mux.HandleFunc("POST /api/v1/auth/login",auth.login)
 	mux.HandleFunc("POST /api/v1/auth/logout",auth.logout)
+	mux.Handle("/api/v1/engine/openvpn-certificates",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+		ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
+		out,err:=ec.GenerateOpenVPNCertificates();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":err.Error()});return}
+		w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
+	})))
 	mux.Handle("/api/v1/engine/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
 	switch r.Method{
