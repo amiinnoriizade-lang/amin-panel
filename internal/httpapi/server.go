@@ -95,7 +95,7 @@ func New() http.Handler {
 		agentAddress:=strings.TrimSpace(in.AgentAddress);if agentAddress==""{agentAddress=in.Address}
 		agentIP:=net.ParseIP(agentAddress)
 		if agentIP==nil{writeJSON(w,http.StatusBadRequest,response{"error":"agentAddress must be an IP address"});return}
-		if !agentAddressAllowed(agentIP,in.AgentTLS){writeJSON(w,http.StatusBadRequest,response{"error":"plain HTTP agents are allowed only on private, loopback or link-local IPs; use HTTPS for public agents"});return}
+		if !agentAddressAllowed(agentIP,in.AgentTLS){writeJSON(w,http.StatusBadRequest,response{"error":"plain HTTP agents are allowed only on private or loopback IPs; use HTTPS for public agents"});return}
 		id:=newID();n:=store.Node{ID:id,Name:strings.TrimSpace(in.Name),Address:in.Address,AgentAddress:agentAddress,AgentPort:in.AgentPort,AgentTLS:in.AgentTLS,Status:"unpaired",CreatedAt:time.Now().UTC()}
 		if e:=db.Update(func(s *store.State)error{s.Nodes=append(s.Nodes,n);return nil});e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"storage failure"});return}
 		writeJSON(w,http.StatusCreated,n)
