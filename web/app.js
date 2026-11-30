@@ -48,9 +48,10 @@ function renderNodes(){
   const tr=document.createElement("tr"),host=n.agentAddress||n.address;
   const last=n.lastSeen?new Date(n.lastSeen).toLocaleString("fa-IR"):"—";
   [n.name,n.address,(n.agentTLS?"https://":"http://")+host+":"+n.agentPort,n.status,last,n.agentVersion||"—"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
-  const td=document.createElement("td"),btn=document.createElement("button");btn.className="primary";btn.textContent="بررسی سلامت";
+  const td=document.createElement("td"),btn=document.createElement("button"),del=document.createElement("button");btn.className="primary";btn.textContent="بررسی سلامت";
   btn.addEventListener("click",async()=>{btn.disabled=true;btn.textContent="در حال بررسی…";try{await api("/api/v1/nodes/"+encodeURIComponent(n.id)+"/health");nodes=await api("/api/v1/nodes");renderNodes()}catch(e){alert(e.message);nodes=await api("/api/v1/nodes");renderNodes()}});
-  td.append(btn);tr.append(td);b.append(tr);
+  del.textContent="حذف ثبت";del.addEventListener("click",async()=>{if(!confirm("فقط اطلاعات ثبت‌شده این نود از پنل حذف شود؟ سرویس Agent روی سرور راه‌دور دست‌نخورده می‌ماند."))return;try{await api("/api/v1/nodes/"+encodeURIComponent(n.id),{method:"DELETE",body:"{}"});nodes=await api("/api/v1/nodes");renderNodes()}catch(e){alert(e.message)}});
+  td.append(btn,del);tr.append(td);b.append(tr);
  });
  t.append(b);wrap.append(t);
 }
