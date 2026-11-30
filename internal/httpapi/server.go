@@ -26,7 +26,10 @@ func New() http.Handler {
 	auth:=newAuth(db)
 	mux:=http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,response{"ok":true,"service":"amin-panel","version":Version,"time":time.Now().UTC().Format(time.RFC3339)})})
-	mux.HandleFunc("GET /api/v1/capabilities",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,response{"apiVersion":"v1","product":"AMIN PANEL","runtime":"native-go","protocols":[]any{},"message":"No protocol adapter is enabled in this build."})})
+	mux.HandleFunc("GET /api/v1/capabilities",func(w http.ResponseWriter,r *http.Request){
+		_,engineErr:=engine.FromEnv()
+		writeJSON(w,http.StatusOK,response{"apiVersion":"v1","product":"AMIN PANEL","runtime":"native-go","engineBridge":true,"engineConfigured":engineErr==nil,"protocols":[]any{},"message":"AminUI API bridge is implemented; no protocol is advertised as production-ready until tunnel-level acceptance tests pass."})
+	})
 	mux.HandleFunc("GET /api/v1/auth/status",auth.status)
 	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
 	mux.HandleFunc("POST /api/v1/auth/login",auth.login)
