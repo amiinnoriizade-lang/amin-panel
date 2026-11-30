@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 command -v systemctl >/dev/null 2>&1 || { echo "systemd is required." >&2; exit 1; }
 command -v openssl >/dev/null 2>&1 || { echo "openssl is required to generate the Agent token." >&2; exit 1; }
 
-XRAY_CONFIG="${AMIN_XRAY_CONFIG:-/usr/local/etc/xray/config.json}"
+XRAY_CONFIG="/usr/local/etc/xray/config.json"
 XRAY_BINARY="${AMIN_XRAY_BINARY:-/usr/local/bin/xray}"
 XRAY_SERVICE="${AMIN_XRAY_SERVICE:-xray}"
 LISTEN="${AMIN_NODE_LISTEN:-127.0.0.1:8787}"
@@ -18,6 +18,7 @@ systemctl cat "$XRAY_SERVICE.service" >/dev/null 2>&1 || { echo "Xray systemd se
 
 install -d -o root -g root -m 0755 /opt/amin-node-agent
 install -d -o root -g root -m 0700 /etc/amin-node-agent
+install -d -o root -g root -m 0755 /etc/systemd/system/amin-node-agent.service.d
 install -m 0755 "$ROOT/amin-node-agent" /opt/amin-node-agent/amin-node-agent
 install -m 0644 "$ROOT/amin-node-agent.service" /etc/systemd/system/amin-node-agent.service
 
@@ -36,6 +37,12 @@ EOF
 else
   echo "Existing Agent credentials/configuration preserved."
 fi
+
+cat > /etc/systemd/system/amin-node-agent.service.d/xray-config.conf <<EOF
+[Service]
+ReadWritePaths=$XRAY_CONFIG
+EOF
+chmod 0644 /etc/systemd/system/amin-node-agent.service.d/xray-config.conf
 
 systemctl daemon-reload
 systemctl enable --now amin-node-agent.service
