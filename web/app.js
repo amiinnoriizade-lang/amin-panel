@@ -72,11 +72,27 @@ async function updateSystemMetrics(){
    gb:["https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=900&q=85","لندن · بریتانیا"],
    tr:["https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=900&q=85","استانبول · ترکیه"],
    jp:["https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=900&q=85","کیوتو · ژاپن"],
-   sg:["https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=900&q=85","مارینا بی · سنگاپور"]
+   sg:["https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=900&q=85","مارینا بی · سنگاپور"],
+   ir:["https://images.unsplash.com/photo-1577083552431-6e5fd01aa342?auto=format&fit=crop&w=900&q=85","میدان نقش جهان · ایران"],
+   it:["https://images.unsplash.com/photo-1515542622106-78bda8ba0e5b?auto=format&fit=crop&w=900&q=85","کولوسئوم · ایتالیا"],
+   es:["https://images.unsplash.com/photo-1539037116277-4db20889f2d4?auto=format&fit=crop&w=900&q=85","ساگرادا فامیلیا · اسپانیا"],
+   ch:["https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=900&q=85","کوه‌های آلپ · سوئیس"],
+   at:["https://images.unsplash.com/photo-1516550893923-42d28e5677af?auto=format&fit=crop&w=900&q=85","وین · اتریش"],
+   pl:["https://images.unsplash.com/photo-1519197924294-4ba991a11128?auto=format&fit=crop&w=900&q=85","شهر قدیم ورشو · لهستان"],
+   ca:["https://images.unsplash.com/photo-1517935706615-2717063c2225?auto=format&fit=crop&w=900&q=85","برج CN · کانادا"],
+   au:["https://images.unsplash.com/photo-1506973035872-a4dcc8a4f929?auto=format&fit=crop&w=900&q=85","خانه اپرای سیدنی · استرالیا"],
+   ae:["https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=900&q=85","برج خلیفه · امارات"],
+   in:["https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=900&q=85","تاج محل · هند"],
+   cn:["https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=900&q=85","دیوار بزرگ چین"],
+   kr:["https://images.unsplash.com/photo-1538485399081-7c8a9a7a5a7a?auto=format&fit=crop&w=900&q=85","سئول · کره جنوبی"],
+   br:["https://images.unsplash.com/photo-1483729558449-99ef09a8c325?auto=format&fit=crop&w=900&q=85","ریودوژانیرو · برزیل"],
+   ru:["https://images.unsplash.com/photo-1513326738677-b964603b136d?auto=format&fit=crop&w=900&q=85","میدان سرخ · روسیه"],
+   se:["https://images.unsplash.com/photo-1509356843151-3e7d96241e11?auto=format&fit=crop&w=900&q=85","استکهلم · سوئد"],
+   fi:["https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=900&q=85","هلسینکی · فنلاند"]
   };
   const place=landmark[code],photo=$("country-landmark"),caption=$("country-photo-caption");
-  if(place&&photo){photo.src=place[0];if(caption)caption.textContent=place[1];}
-  else if(caption)caption.textContent=country?("تصویر شاخص · "+country):"موقعیت کشور تنظیم نشده";
+  if(place&&photo){photo.src=place[0];photo.hidden=false;if(caption)caption.textContent=place[1];}
+  else {if(photo){photo.removeAttribute("src");photo.hidden=true;}if(caption)caption.textContent=country?("تصویر شاخص این کشور هنوز در کاتالوگ محلی نیست"): "موقعیت کشور تنظیم نشده";}
   $("geo-city").textContent="شهر: "+(city||"تنظیم نشده");
   $("geo-country").textContent="کشور: "+(country||"تنظیم نشده");
   $("geo-flag").textContent="پرچم: "+(loc.flag||"—");
