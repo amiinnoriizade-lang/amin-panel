@@ -19,7 +19,7 @@ This is a separate repository and a native Go application. It does not embed Ami
 
 ## Still incomplete — do not treat as production-ready
 
-- Node agent enrollment, mutual authentication, heartbeats and remote-node command execution. Node records in this build are local metadata only.
+- Nodes can be registered and checked through a read-only agent `/health` probe (private HTTP, or public HTTPS with certificate validation). Secure enrollment/pairing, bearer-token storage, heartbeats and remote-node command execution are not implemented.
 - Automatic installation, configuration and lifecycle supervision of the engine from the AMIN PANEL installer.
 - Per-membership online status and per-protocol E2E validation. Current speed is an estimate based on sampled counters, not packet-level telemetry.
 - Full end-to-end create/connect/traffic/revoke verification for every protocol and for remote nodes.
