@@ -46,3 +46,25 @@ func TestProtectedMutationRequiresRequestHeader(t *testing.T){
 	w:=httptest.NewRecorder();h.ServeHTTP(w,req)
 	if w.Code!=http.StatusForbidden{t.Fatalf("expected request header enforcement, got %d",w.Code)}
 }
+
+
+func TestLoginFailureThrottle(t *testing.T) {
+	a:=&authManager{loginAttempts:map[string]loginWindow{}}
+	now:=time.Now()
+	for i:=0;i<maxLoginFailures;i++ {
+		if !a.loginAllowed("192.0.2.10",now){t.Fatalf("attempt %d was blocked too early",i+1)}
+		a.recordLoginFailure("192.0.2.10",now)
+	}
+	if a.loginAllowed("192.0.2.10",now){t.Fatal("source was not throttled after max failed attempts")}
+	if !a.loginAllowed("192.0.2.11",now){t.Fatal("throttle leaked to another source")}
+	if !a.loginAllowed("192.0.2.10",now.Add(loginWindowDuration)){t.Fatal("source remained blocked after the throttle window")}
+	a.clearLoginFailures("192.0.2.10")
+	if !a.loginAllowed("192.0.2.10",now){t.Fatal("successful-login reset did not clear throttle")}
+}
+
+func TestRemoteIPIgnoresForwardedHeaders(t *testing.T) {
+	r:=httptest.NewRequest("POST","/login",nil)
+	r.RemoteAddr="203.0.113.8:4567"
+	r.Header.Set("X-Forwarded-For","198.51.100.4")
+	if got:=remoteIP(r);got!="203.0.113.8"{t.Fatalf("remoteIP=%q, want socket peer",got)}
+}
