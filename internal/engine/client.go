@@ -103,6 +103,15 @@ func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
 		in.Settings,_=json.Marshal(settings)
 	}
 	if in.Protocol=="amneziawg"{in.Protocol="awg"}
+	if in.Protocol=="hysteria2"{in.Protocol="hysteria"}
+	if in.Protocol=="hysteria"{
+		var settings map[string]any
+		if err:=json.Unmarshal(in.Settings,&settings);err!=nil{return nil,errors.New("settings must be valid JSON")}
+		if settings==nil{settings=map[string]any{}}
+		if _,ok:=settings["version"];!ok{settings["version"]=2}
+		if _,ok:=settings["clients"];!ok{settings["clients"]=[]any{}}
+		in.Settings,_=json.Marshal(settings)
+	}
 	if len(in.StreamSettings)==0{in.StreamSettings=json.RawMessage("{}")}
 	if len(in.Sniffing)==0{in.Sniffing=json.RawMessage("{}")}
 	for _,b:=range [][]byte{in.Settings,in.StreamSettings,in.Sniffing}{if !json.Valid(b){return nil,errors.New("settings must be valid JSON")}}
