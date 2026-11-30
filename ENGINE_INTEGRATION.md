@@ -29,6 +29,16 @@ This is not a mock protocol list. The source includes:
 
 The exact source tree is authoritative; filenames and behavior must be checked against the pinned commit before wiring an adapter.
 
+## Current adapter implementation
+
+The AMIN PANEL backend now has an authenticated HTTP client for the engine API. It logs in using the engine's own session cookie, sends the required XMLHttpRequest header, and checks the engine response envelope instead of trusting HTTP 200 alone. The following protected AMIN PANEL routes are implemented:
+
+- `GET /api/v1/engine/inbounds` — list real engine inbounds.
+- `POST /api/v1/engine/inbounds` — create a real engine inbound from typed JSON; protocol settings are passed as JSON strings in the engine's form-encoded request.
+- `DELETE /api/v1/engine/inbounds/{id}` — delete a real engine inbound.
+
+These routes require the engine credentials in `AMIN_ENGINE_BASE_URL`, `AMIN_ENGINE_USERNAME` and `AMIN_ENGINE_PASSWORD`. The base URL must include the engine's configured base path. Plain HTTP is accepted only for loopback addresses. When the engine is not configured, the API returns `503` rather than storing a pretend active inbound.
+
 ## Architecture decision
 
 Keep the AMIN PANEL identity, Persian neon-electric UI, login, and independent public API. Run the protocol engine behind a privileged local boundary, not as arbitrary shell commands from HTTP handlers. The panel service must authenticate and authorize every request; the engine boundary must validate typed requests, restrict protocol operations, and return observed daemon state rather than optimistic success.
@@ -36,7 +46,7 @@ Keep the AMIN PANEL identity, Persian neon-electric UI, login, and independent p
 The integration sequence is:
 
 1. Build and test the pinned engine in CI.
-2. Define a typed local engine API for inbound create/update/delete, client create/update/delete, status, traffic and online sessions.
+2. Extend the typed local engine API to inbound update, client create/update/delete, status, traffic and online sessions.
 3. Add a root-owned engine service/socket with a narrow allow-list; keep the web panel unprivileged.
 4. Implement a database-backed mapping between AMIN PANEL IDs and engine inbound/client IDs.
 5. Wire the UI forms to the real engine lifecycle and only mark an object active after the engine confirms it.
