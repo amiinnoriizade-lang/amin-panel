@@ -54,27 +54,35 @@ func New() http.Handler {
 		writeJSON(w,http.StatusOK,out)
 	})))
 	mux.Handle("/api/v1/engine/clients",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
-	switch r.Method{
-	case http.MethodGet:
-		out,e:=ec.ListClients(1,100);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
-		w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusOK);_,_=w.Write(out)
-	case http.MethodPost:
-		var in struct{InboundID int `json:"inboundId"`;Settings json.RawMessage `json:"settings"`}
-		if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client JSON"});return}
-		out,e:=ec.AddClient(in.InboundID,in.Settings);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
-		w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusCreated);_,_=w.Write(out)
-	default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
-	}
+		ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
+		switch r.Method {
+		case http.MethodGet:
+			inbounds,e:=ec.ListInbounds();if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+			writeJSON(w,http.StatusOK,flattenEngineClients(inbounds))
+		case http.MethodPost:
+			var in struct{InboundID int `json:"inboundId"`;Settings json.RawMessage `json:"settings"`}
+			if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client JSON"});return}
+			out,e:=ec.AddClient(in.InboundID,in.Settings);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+			w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusCreated);_,_=w.Write(out)
+		default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+		}
 	})))
 	mux.Handle("/api/v1/engine/clients/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.Method!=http.MethodDelete{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
 		parts:=strings.Split(strings.TrimPrefix(r.URL.Path,"/api/v1/engine/clients/"),"/")
-		if len(parts)!=2{writeJSON(w,http.StatusBadRequest,response{"error":"expected inbound id and client id"});return}
+		if len(parts)!=2||parts[1]==""{writeJSON(w,http.StatusBadRequest,response{"error":"expected inbound id and client identity"});return}
 		id,e:=strconv.Atoi(parts[0]);if e!=nil||id<=0{writeJSON(w,http.StatusBadRequest,response{"error":"invalid inbound id"});return}
 		ec,e:=engine.FromEnv();if e!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
-		out,e:=ec.DeleteClient(id,parts[1]);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
-		w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusOK);_,_=w.Write(out)
+		switch r.Method {
+		case http.MethodDelete:
+			out,e:=ec.DeleteClient(id,parts[1]);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+			w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
+		case http.MethodPatch:
+			var in struct{Settings json.RawMessage `json:"settings"`}
+			if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client JSON"});return}
+			out,e:=ec.UpdateClient(id,parts[1],in.Settings);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+			w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
+		default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+		}
 	})))
 	mux.Handle("/api/v1/overview",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=db.Snapshot();writeJSON(w,http.StatusOK,response{"nodes":len(s.Nodes),"inbounds":len(s.Inbounds),"clients":len(s.Clients),"protocolAdaptersReady":0})})))
 	mux.Handle("/api/v1/nodes",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
@@ -104,6 +112,48 @@ func New() http.Handler {
 	mux.Handle("/",http.FileServer(http.Dir("web")))
 	return securityHeaders(mux)
 }
+func flattenEngineClients(inbounds []json.RawMessage) []map[string]any {
+	rows:=make([]map[string]any,0)
+	for _,raw:=range inbounds {
+		var inbound map[string]any
+		if json.Unmarshal(raw,&inbound)!=nil { continue }
+		settings:=map[string]any{}
+		switch v:=inbound["settings"].(type) {
+		case string: _=json.Unmarshal([]byte(v),&settings)
+		case map[string]any: settings=v
+		}
+		clients,_:=settings["clients"].([]any)
+		protocol,_:=inbound["protocol"].(string)
+		id,_:=inbound["id"].(float64)
+		for _,entry:=range clients {
+			client,ok:=entry.(map[string]any);if !ok{continue}
+			identity:=clientIdentity(protocol,client)
+			if identity=="" { continue }
+			rows=append(rows,map[string]any{
+				"inboundId":int(id),"inboundName":inbound["remark"],"inboundPort":inbound["port"],
+				"protocol":protocol,"identity":identity,"email":client["email"],"username":client["id"],
+				"enable":client["enable"],"expiryTime":client["expiryTime"],"totalGB":client["totalGB"],
+				"limitIp":client["limitIp"],"up":client["up"],"down":client["down"],"raw":client,
+			})
+		}
+	}
+	return rows
+}
+
+func clientIdentity(protocol string, client map[string]any) string {
+	switch protocol {
+	case "l2tp","pptp","openvpn","openconnect","sstp","ikev2","trojan","anytls","naive":
+		if v,ok:=client["password"].(string);ok{return v}
+	case "shadowsocks":
+		if v,ok:=client["email"].(string);ok{return v}
+	case "hysteria","hysteria2":
+		if v,ok:=client["auth"].(string);ok{return v}
+	default:
+		if v,ok:=client["id"].(string);ok{return v}
+	}
+	return ""
+}
+
 func validProtocol(p string)bool{switch p{case "pptp","l2tp","l2tp-ipsec","openvpn","openconnect","sstp","ikev2","wireguard","amneziawg","gre","mtproto","ssh":return true};return false}
 func newID()string{b:=make([]byte,16);if _,e:=rand.Read(b);e!=nil{return strconv.FormatInt(time.Now().UnixNano(),36)};return hex.EncodeToString(b)}
 func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(v)}
