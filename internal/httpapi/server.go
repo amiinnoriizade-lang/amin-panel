@@ -60,7 +60,7 @@ func New() http.Handler {
 		out,e:=ec.ListClients(1,100);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
 		w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusOK);_,_=w.Write(out)
 	case http.MethodPost:
-		var in struct{InboundID int \`json:"inboundId"\`;Settings json.RawMessage \`json:"settings"\`}
+		var in struct{InboundID int `json:"inboundId"`;Settings json.RawMessage `json:"settings"`}
 		if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client JSON"});return}
 		out,e:=ec.AddClient(in.InboundID,in.Settings);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
 		w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusCreated);_,_=w.Write(out)
