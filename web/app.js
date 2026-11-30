@@ -36,7 +36,24 @@ function startLiveRefresh(){
   finally{pollBusy=false}
  },5000);
 }
-function render(){document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};$("page-title").textContent=titles[page];$("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];$("add-action").classList.toggle("hidden",page==="overview"||page==="protocols");$("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";$("notice").classList.toggle("hidden",page!=="overview"&&page!=="inbounds");$("protocol-grid").classList.toggle("hidden",page!=="protocols");$("view").classList.toggle("hidden",page==="protocols");if(page==="protocols"){renderProtocols();return}if(page==="nodes")table(["نام نود","آدرس","پورت Agent","وضعیت"],nodes.map(n=>[n.name,n.address,n.agentPort,n.status]));else if(page==="inbounds")renderEngineInbounds();else if(page==="clients")renderEngineClients();else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]])}
+function render(){document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};$("page-title").textContent=titles[page];$("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];$("add-action").classList.toggle("hidden",page==="overview"||page==="protocols");$("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";$("notice").classList.toggle("hidden",page!=="overview"&&page!=="inbounds");$("protocol-grid").classList.toggle("hidden",page!=="protocols");$("view").classList.toggle("hidden",page==="protocols");if(page==="protocols"){renderProtocols();return}if(page==="nodes")renderNodes();else if(page==="inbounds")renderEngineInbounds();else if(page==="clients")renderEngineClients();else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]])}
+function renderNodes(){
+ const wrap=$("view");wrap.replaceChildren();
+ if(!nodes.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز نودی ثبت نشده است.";wrap.append(p);return}
+ const t=document.createElement("table");t.className="data-table";
+ const h=document.createElement("thead"),hr=document.createElement("tr");
+ ["نام نود","IP نمایشی","Agent endpoint","وضعیت","آخرین بررسی","نسخه Agent","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);
+ const b=document.createElement("tbody");
+ nodes.forEach(n=>{
+  const tr=document.createElement("tr"),host=n.agentAddress||n.address;
+  const last=n.lastSeen?new Date(n.lastSeen).toLocaleString("fa-IR"):"—";
+  [n.name,n.address,(n.agentTLS?"https://":"http://")+host+":"+n.agentPort,n.status,last,n.agentVersion||"—"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
+  const td=document.createElement("td"),btn=document.createElement("button");btn.className="primary";btn.textContent="بررسی سلامت";
+  btn.addEventListener("click",async()=>{btn.disabled=true;btn.textContent="در حال بررسی…";try{await api("/api/v1/nodes/"+encodeURIComponent(n.id)+"/health");nodes=await api("/api/v1/nodes");renderNodes()}catch(e){alert(e.message);nodes=await api("/api/v1/nodes");renderNodes()}});
+  td.append(btn);tr.append(td);b.append(tr);
+ });
+ t.append(b);wrap.append(t);
+}
 function table(head,rows){const wrap=$("view");wrap.replaceChildren();if(!rows.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز موردی ثبت نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const thead=document.createElement("thead"),tr=document.createElement("tr");head.forEach(v=>{const th=document.createElement("th");th.textContent=v;tr.append(th)});thead.append(tr);t.append(thead);const body=document.createElement("tbody");rows.forEach(row=>{const tr=document.createElement("tr");row.forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});body.append(tr)});t.append(body);wrap.append(t)}
 function renderEngineInbounds(){const wrap=$("view");wrap.replaceChildren();if(engineError){const p=document.createElement("div");p.className="empty";p.textContent="اتصال به موتور واقعی VPN برقرار نیست: "+engineError+" — سرویس موتور باید نصب و پیکربندی شود.";wrap.append(p);return}if(!inbounds.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز اینباند واقعی روی موتور VPN ساخته نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");["شناسه","نام","پروتکل","پورت","وضعیت","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);const b=document.createElement("tbody");inbounds.forEach(x=>{const tr=document.createElement("tr");[x.id,x.remark,x.protocol,x.port,x.enable?"فعال":"غیرفعال"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});const td=document.createElement("td"),btn=document.createElement("button");btn.className="primary";btn.textContent="حذف";btn.addEventListener("click",async()=>{if(!confirm("اینباند واقعی حذف شود؟"))return;try{await api("/api/v1/engine/inbounds/"+x.id,{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});td.append(btn);tr.append(td);b.append(tr)});t.append(b);wrap.append(t)}
 function clientMode(protocol){
@@ -179,7 +196,7 @@ function openForm(kind){
   const choices=inbounds.map(x=>'<option value="'+x.id+'">'+String(x.remark||("Inbound "+x.id)).replace(/[&<>"]/g,"")+' (#'+x.id+')</option>').join("");
   html='<label class="field">اینباند<select name="inboundId" required>'+choices+'</select></label>';
  }else if(kind==="nodes"){
-  html=field("نام نمایشی نود","name")+field("آدرس IP نود","address")+field("پورت Agent","agentPort","number",true,'value="8787" min="1" max="65535"');
+  html=field("نام نمایشی نود","name")+field("IP عمومی / نمایشی نود","address")+field("آدرس اتصال Agent (برای تونل SSH مثلاً 127.0.0.1)","agentAddress","text",false,'placeholder="خالی = همان IP نود"')+field("پورت Agent","agentPort","number",true,'value="8787" min="1" max="65535"')+'<label class="field check-field"><input name="agentTLS" type="checkbox"> اتصال Agent با HTTPS</label><p class="muted">HTTP فقط برای IP خصوصی یا localhost مجاز است. برای نود عمومی از HTTPS با گواهی معتبر استفاده کن.</p>';
  }else{
   const opts=protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("");
   html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<label class="field">تنظیمات اختصاصی پروتکل (JSON)<textarea name="settings" rows="5">{}</textarea></label>';
@@ -209,7 +226,7 @@ function openForm(kind){
  $("data-form").onsubmit=async e=>{
   e.preventDefault();
   const obj=Object.fromEntries(new FormData(e.target).entries());
-  if(kind==="nodes")obj.agentPort=Number(obj.agentPort);
+  if(kind==="nodes"){obj.agentPort=Number(obj.agentPort);obj.agentTLS=!!e.target.elements.agentTLS?.checked;}
   else if(kind==="clients"){
    obj.inboundId=Number(obj.inboundId);
   }else{
