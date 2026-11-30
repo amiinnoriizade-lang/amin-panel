@@ -20,7 +20,7 @@ if [[ ! -x "$ROOT/amin-panel" && ! -x "$ROOT/dist/amin-panel" && "${AMIN_INSTALL
   echo "Downloading the standalone AMIN PANEL + AminUI engine bundle..."
   curl -fL --retry 3 "$URL" -o "$TMP/amin-panel.tar.gz"
   curl -fL --retry 3 "https://github.com/amiinnoriizade-lang/amin-panel/releases/latest/download/SHA256SUMS" -o "$TMP/SHA256SUMS"
-  EXPECTED_SUM="$(awk '$2 == "dist/amin-panel-linux-amd64.tar.gz" {print $1}' "$TMP/SHA256SUMS")"
+  EXPECTED_SUM="$(awk '$2 == "amin-panel-linux-amd64.tar.gz" {print $1}' "$TMP/SHA256SUMS")"
   [[ "$EXPECTED_SUM" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Release checksum entry is missing." >&2; exit 1; }
   printf '%s  %s\n' "$EXPECTED_SUM" "$TMP/amin-panel.tar.gz" | sha256sum -c -
   tar -xzf "$TMP/amin-panel.tar.gz" -C "$TMP"
