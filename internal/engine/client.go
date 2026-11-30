@@ -1,11 +1,11 @@
 package engine
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -106,4 +106,3 @@ func (c *Client) DeleteInbound(id int)(json.RawMessage,error){
 	return c.request(http.MethodPost,fmt.Sprintf("/panel/api/inbounds/del/%d",id),url.Values{})
 }
 func validProtocol(p string)bool{switch p{case "l2tp","pptp","openvpn","openconnect","sstp","ikev2","wg-c","awg","gre","mtproto","ssh","vless","vmess","trojan","shadowsocks","anytls","tuic","naive":return true};return false}
-var _ = bytes.MinRead
