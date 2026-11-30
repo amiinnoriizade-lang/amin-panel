@@ -102,7 +102,8 @@ func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
 		in.Protocol="l2tp"
 		in.Settings,_=json.Marshal(settings)
 	}
-	if in.Protocol=="wireguard"{in.Protocol="wg-c"}\n\tif in.Protocol=="amneziawg"{in.Protocol="awg"}
+	if in.Protocol=="wireguard"{in.Protocol="wg-c"}
+	if in.Protocol=="amneziawg"{in.Protocol="awg"}
 	if len(in.StreamSettings)==0{in.StreamSettings=json.RawMessage("{}")}
 	if len(in.Sniffing)==0{in.Sniffing=json.RawMessage("{}")}
 	for _,b:=range [][]byte{in.Settings,in.StreamSettings,in.Sniffing}{if !json.Valid(b){return nil,errors.New("settings must be valid JSON")}}
