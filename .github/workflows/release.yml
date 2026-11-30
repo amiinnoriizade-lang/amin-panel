@@ -65,7 +65,11 @@ jobs:
           GOOS: linux
           GOARCH: amd64
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
           PKG="amin-panel-${VERSION}-linux-amd64"
           mkdir -p "dist/${PKG}/engine"
           go build -trimpath -ldflags "-s -w -X github.com/amiinnoriizade-lang/amin-panel/internal/httpapi.Version=${VERSION}" -o "dist/${PKG}/amin-panel" ./cmd/amin-panel
