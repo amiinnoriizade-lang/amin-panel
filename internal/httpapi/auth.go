@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,9 +19,40 @@ import (
 )
 
 type session struct { username string; expires time.Time }
-type authManager struct { db *store.Store; mu sync.Mutex; sessions map[string]session }
+type loginWindow struct { failures int; resetAt time.Time }
+type authManager struct { db *store.Store; mu sync.Mutex; sessions map[string]session; loginAttempts map[string]loginWindow }
 
-func newAuth(db *store.Store)*authManager{return &authManager{db:db,sessions:map[string]session{}}}
+func newAuth(db *store.Store)*authManager{return &authManager{db:db,sessions:map[string]session{},loginAttempts:map[string]loginWindow{}}}
+const maxLoginFailures = 8
+const loginWindowDuration = 5*time.Minute
+
+func (a *authManager) loginAllowed(ip string, now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	window,ok:=a.loginAttempts[ip]
+	if !ok||!now.Before(window.resetAt) { delete(a.loginAttempts,ip); return true }
+	return window.failures<maxLoginFailures
+}
+func (a *authManager) recordLoginFailure(ip string, now time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.loginAttempts)>4096 {
+		for key,value:=range a.loginAttempts { if !now.Before(value.resetAt) { delete(a.loginAttempts,key) } }
+	}
+	window,ok:=a.loginAttempts[ip]
+	if !ok||!now.Before(window.resetAt) { window=loginWindow{resetAt:now.Add(loginWindowDuration)} }
+	window.failures++
+	a.loginAttempts[ip]=window
+}
+func (a *authManager) clearLoginFailures(ip string) {
+	a.mu.Lock();delete(a.loginAttempts,ip);a.mu.Unlock()
+}
+func remoteIP(r *http.Request) string {
+	host,_,err:=net.SplitHostPort(r.RemoteAddr)
+	if err==nil&&host!="" { return host }
+	if net.ParseIP(r.RemoteAddr)!=nil { return r.RemoteAddr }
+	return "unknown"
+}
 func randomHex(n int)string{b:=make([]byte,n);if _,e:=rand.Read(b);e!=nil{panic(e)};return hex.EncodeToString(b)}
 func pbkdf2(password,salt []byte,iterations int)[]byte{
 	mac:=hmac.New(sha256.New,password);mac.Write(append(append([]byte{},salt...),0,0,0,1));u:=mac.Sum(nil);out:=append([]byte{},u...)
@@ -41,13 +74,17 @@ func (*setupError)Error()string{return "setup complete"}
 
 func (a *authManager) login(w http.ResponseWriter,r *http.Request){
 	if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	ip:=remoteIP(r)
+	now:=time.Now()
+	if !a.loginAllowed(ip,now){w.Header().Set("Retry-After",strconv.Itoa(int(loginWindowDuration.Seconds())));writeJSON(w,http.StatusTooManyRequests,response{"error":"too many failed login attempts; try again in five minutes"});return}
 	var in struct{Username string `json:"username"`;Password string `json:"password"`}
 	if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid request"});return}
 	admin:=a.db.Snapshot().Admin
 	if admin==nil{writeJSON(w,http.StatusPreconditionRequired,response{"error":"initial setup required"});return}
 	got:=pbkdf2([]byte(in.Password),[]byte(admin.Salt),210000)
 	want,_:=hex.DecodeString(admin.PasswordHash)
-	if in.Username!=admin.Username||subtle.ConstantTimeCompare(got,want)!=1{writeJSON(w,http.StatusUnauthorized,response{"error":"invalid credentials"});return}
+	if in.Username!=admin.Username||subtle.ConstantTimeCompare(got,want)!=1{a.recordLoginFailure(ip,now);writeJSON(w,http.StatusUnauthorized,response{"error":"invalid credentials"});return}
+	a.clearLoginFailures(ip)
 	a.issue(w,in.Username);writeJSON(w,http.StatusOK,response{"ok":true,"username":in.Username})
 }
 func (a *authManager) issue(w http.ResponseWriter,username string){

@@ -10,7 +10,7 @@ import (
 )
 
 type Admin struct { Username string `json:"username"`; Salt string `json:"salt"`; PasswordHash string `json:"passwordHash"` }
-type Node struct { ID string `json:"id"`; Name string `json:"name"`; Address string `json:"address"`; AgentPort int `json:"agentPort"`; Status string `json:"status"`; CreatedAt time.Time `json:"createdAt"` }
+type Node struct { ID string `json:"id"`; Name string `json:"name"`; Address string `json:"address"`; AgentAddress string `json:"agentAddress,omitempty"`; AgentPort int `json:"agentPort"`; AgentTLS bool `json:"agentTLS,omitempty"`; AgentTokenEncrypted string `json:"agentTokenEncrypted,omitempty"`; Status string `json:"status"`; AgentVersion string `json:"agentVersion,omitempty"`; LastSeen *time.Time `json:"lastSeen,omitempty"`; LastError string `json:"lastError,omitempty"`; CreatedAt time.Time `json:"createdAt"` }
 type Inbound struct { ID string `json:"id"`; NodeID string `json:"nodeId"`; Name string `json:"name"`; Protocol string `json:"protocol"`; Port int `json:"port"`; Status string `json:"status"`; CreatedAt time.Time `json:"createdAt"` }
 type Client struct { ID string `json:"id"`; InboundID string `json:"inboundId"`; Username string `json:"username"`; Enabled bool `json:"enabled"`; CreatedAt time.Time `json:"createdAt"` }
 type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"nodes"`; Inbounds []Inbound `json:"inbounds"`; Clients []Client `json:"clients"` }
@@ -18,22 +18,59 @@ type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"n
 type Store struct { mu sync.RWMutex; path string; state State }
 
 func Open(path string) (*Store,error) {
+	if path == "" { return nil, errors.New("store path is required") }
 	s:=&Store{path:path,state:State{Nodes:[]Node{},Inbounds:[]Inbound{},Clients:[]Client{}}}
 	b,err:=os.ReadFile(path)
-	if err==nil { if err=json.Unmarshal(b,&s.state); err!=nil{return nil,err} }
+	if err==nil {
+		if err=json.Unmarshal(b,&s.state); err!=nil{return nil,err}
+		s.state=cloneState(s.state)
+	}
 	if err!=nil && !errors.Is(err,os.ErrNotExist){return nil,err}
+	if s.state.Nodes==nil{s.state.Nodes=[]Node{}}
+	if s.state.Inbounds==nil{s.state.Inbounds=[]Inbound{}}
+	if s.state.Clients==nil{s.state.Clients=[]Client{}}
 	return s,nil
 }
-func (s *Store) Snapshot() State { s.mu.RLock(); defer s.mu.RUnlock(); return s.state }
+
+// Snapshot returns a detached copy; callers cannot mutate the live store without Update.
+func (s *Store) Snapshot() State {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneState(s.state)
+}
+
 func (s *Store) Update(fn func(*State) error) error {
-	s.mu.Lock(); defer s.mu.Unlock()
-	next:=s.state
+	if fn == nil { return errors.New("store update callback is required") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next:=cloneState(s.state)
 	if err:=fn(&next);err!=nil{return err}
 	b,err:=json.MarshalIndent(next,"","  ");if err!=nil{return err}
-	if err=os.MkdirAll(filepath.Dir(s.path),0700);err!=nil{return err}
-	tmp:=s.path+".tmp"
-	if err=os.WriteFile(tmp,b,0600);err!=nil{return err}
-	if err=os.Rename(tmp,s.path);err!=nil{return err}
+	dir:=filepath.Dir(s.path)
+	if err=os.MkdirAll(dir,0700);err!=nil{return err}
+	tmp,err:=os.CreateTemp(dir,".amin-panel-state-*.tmp")
+	if err!=nil{return err}
+	tmpName:=tmp.Name()
+	defer os.Remove(tmpName)
+	if err=tmp.Chmod(0600);err!=nil{_ = tmp.Close();return err}
+	if _,err=tmp.Write(b);err!=nil{_ = tmp.Close();return err}
+	if err=tmp.Sync();err!=nil{_ = tmp.Close();return err}
+	if err=tmp.Close();err!=nil{return err}
+	if err=os.Rename(tmpName,s.path);err!=nil{return err}
+	if d,e:=os.Open(dir);e==nil{_ = d.Sync();_ = d.Close()}
 	s.state=next
 	return nil
+}
+
+func cloneState(in State) State {
+	out:=in
+	if in.Admin!=nil{a:=*in.Admin;out.Admin=&a}
+	out.Nodes=append([]Node(nil),in.Nodes...)
+	for i:=range out.Nodes{if in.Nodes[i].LastSeen!=nil{v:=*in.Nodes[i].LastSeen;out.Nodes[i].LastSeen=&v}}
+	out.Inbounds=append([]Inbound(nil),in.Inbounds...)
+	out.Clients=append([]Client(nil),in.Clients...)
+	if out.Nodes==nil{out.Nodes=[]Node{}}
+	if out.Inbounds==nil{out.Inbounds=[]Inbound{}}
+	if out.Clients==nil{out.Clients=[]Client{}}
+	return out
 }

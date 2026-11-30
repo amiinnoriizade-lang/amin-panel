@@ -2,34 +2,34 @@
 
 Independent VPN and server management platform with a Persian RTL neon-electric administration interface.
 
-This is a separate repository and a native Go application. It does not embed AminUI as its panel or control plane.
+This is a standalone product: its own Go control plane, web interface, installer, systemd services, data directories and a pinned, bundled AminUI VPN engine. The AminUI management API is private on loopback; customers and operators use the AMIN PANEL interface. No pre-existing VPN panel is required.
 
-## Implemented in the current development build
+## Implemented in this development branch
 
-- Native Go HTTP service and health endpoint.
-- First-run administrator setup and password login.
-- PBKDF2-HMAC-SHA256 password hashing and server-side expiring sessions.
-- Persistent JSON state with atomic file replacement.
-- Authenticated node metadata registration and inbound metadata definitions.
-- Responsive Persian RTL dashboard with neon/electric visual styling.
-- CI tests for authentication, setup-once behavior, protected API routes and native build.
-- systemd unit and local installer skeleton.
+- Native Go HTTP service, first-run administrator setup, PBKDF2-HMAC-SHA256 password hashing and expiring server-side sessions.
+- Per-source throttling after eight failed administrator logins within a five-minute window.
+- Persistent JSON state with detached snapshots, private file permissions and atomic replacement.
+- Persian RTL neon/electric dashboard.
+- Authenticated AminUI engine API bridge for real inbound list/create/update/delete and client list/create/update/delete.
+- Protocol-aware client identity mapping and structured credential, enable, quota, expiry, IP-limit and comment fields.
+- AminUI online-client and last-online lookups, plus five-second traffic-counter sampling with estimated upload/download rates.
+- Remote node registration with encrypted-at-rest bearer credentials (AES-256-GCM and a separate 0600 key), authenticated native Agent API calls, capabilities/system inspection, inbound list/create/delete, and supported client create/delete. Public Agent endpoints require HTTPS; plaintext HTTP is restricted to private/loopback IPs, and redirects are blocked.
+- Node health probes, node metadata deletion with inbound-reference protection, and Persian UI flows for remote node and user management.
+- CI coverage for Go tests (including encrypted credential vault and authenticated Agent API flows), frontend syntax, installer shell syntax, systemd unit validation and native panel build.
 
-## Not implemented yet
+## Still incomplete — not production-ready
 
-The following are product targets, **not operational features in this build**:
+- Automated node-agent installation, secure pairing/enrollment and token rotation, persistent heartbeats and remote synchronization/orchestration. Current registration requires a compatible Agent already installed and its token entered by an administrator.
+- First clean-install and upgrade acceptance on supported Ubuntu/Debian hosts, including the bundled engine's daemon provisioning and protocol-by-protocol connectivity checks.
+- Per-membership online status and per-protocol end-to-end tunnel verification. Speed is an estimate from sampled counters, not packet-level telemetry.
+- Full create/connect/traffic/quota/expiry/revoke acceptance for every protocol.
+- MFA, role-based access, audit log, automated backups/restore, signed release packages and full upgrade/rollback drills.
 
-- Node agent enrollment, mutual authentication, heartbeats or remote command execution.
-- Actual VPN daemon installation, configuration or lifecycle management.
-- Client provisioning, revocation, online status, live speed or traffic accounting.
-- Working adapters for PPTP, L2TP RAW, L2TP/IPsec, OpenVPN, OpenConnect, SSTP, IKEv2, WireGuard, AmneziaWG, GRE, MTProto Proxy and SSH.
-- Production-grade rate limiting, MFA, audit logging, backup/restore and upgrade rollback.
-
-The current inbound form stores a definition only; it does not start a VPN service. The UI intentionally labels all protocols as awaiting real adapters. Do not use this build to sell or serve customer VPN accounts.
+The branch `integration/real-vpn-engine` pins `amiinnoriizade-lang/amin-vpn-ui` at `de0919d5716198b28268e2c82fee3d8b85db0040`. Tagged releases and integration-branch test builds are assembled as one archive containing the panel, bundled VPN engine and remote node Agent executables, their systemd units, the web assets and installers. The archive includes a separate remote-node/ directory with the Agent install script and secure connection guide. The installer provisions the engine database with random credentials, binds its management listener to `127.0.0.1`, and configures the AMIN PANEL service to use it. A successful build is not proof of a working VPN tunnel; this branch still requires clean-install and protocol E2E acceptance before a stable release.
 
 ## Development
 
-Requires Go 1.24 or newer.
+Requires Go 1.24 or newer for the panel API.
 
 ```sh
 go test ./...
@@ -38,11 +38,19 @@ go run ./cmd/amin-panel
 
 By default the service listens on `127.0.0.1:8090`. Set `AMIN_PANEL_ADDR` to change it. State is stored at `/var/lib/amin-panel/state.json`; set `AMIN_PANEL_DATA` for local development.
 
-Open the panel over HTTPS. On first visit, create the initial administrator account. Passwords must be at least 12 characters. The session cookie is Secure and will not be sent over plain HTTP.
+Open the panel over HTTPS. On first visit, create the initial administrator account. Passwords must be at least 12 characters. The session cookie is Secure and is not sent over plain HTTP.
 
-## Installation status
+## Standalone installation
 
-A hardened systemd unit and installer skeleton are included. A release package is not yet declared production-ready; the operational protocol adapters and security hardening listed above must pass tests first.
+After a release is published, install the complete panel and bundled VPN engine on a supported Ubuntu/Debian host with:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/amiinnoriizade-lang/amin-panel/integration/real-vpn-engine/install.sh | sudo bash
+```
+
+The installer downloads one version-matched release bundle, installs the panel and engine as separate systemd services, creates isolated data/log directories, generates private engine credentials, binds the engine's own management web listener to loopback, and keeps a backup before replacing an existing installation. The same archive contains remote-node/amin-node-agent and its own install script for separate deployment on Xray nodes. No AminUI/VPN-UI/Sanaei panel installation is needed. The engine runs as root because its VPN daemons manage interfaces, routes and firewall rules; the AMIN PANEL web service runs unprivileged.
+
+The installer URL above is available from the development branch, but the release asset is not considered ready for customer deployment until the clean-install/upgrade and protocol E2E gates below pass.
 
 ## License
 

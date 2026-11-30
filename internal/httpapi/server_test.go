@@ -2,12 +2,174 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net"
 	"net/http/httptest"
+	"os"
+	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/amiinnoriizade-lang/amin-panel/internal/store"
 )
 
+func TestAgentAddressPolicy(t *testing.T) {
+	for _, tc := range []struct{name, ip string; tls, want bool}{
+		{"loopback HTTP","127.0.0.1",false,true},
+		{"private HTTP","10.0.0.8",false,true},
+		{"public HTTP","45.39.33.48",false,false},
+		{"public HTTPS","45.39.33.48",true,true},
+		{"invalid address","not-an-ip",true,false},
+	} {
+		t.Run(tc.name,func(t *testing.T){
+			if got:=agentAddressAllowed(net.ParseIP(tc.ip),tc.tls);got!=tc.want{t.Fatalf("agentAddressAllowed(%q,%v)=%v want %v",tc.ip,tc.tls,got,tc.want)}
+		})
+	}
+}
+
+func TestNodeHealthProbeUpdatesStoredNodeStatus(t *testing.T) {
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health" { http.NotFound(w,r); return }
+		_, _ = w.Write([]byte("{\"ok\":true,\"version\":\"0.2.1\"}"))
+	}))
+	defer agent.Close()
+	port := agent.Listener.Addr().(*net.TCPAddr).Port
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
+	h := New()
+
+	setup := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader("{\"username\":\"admin\",\"password\":\"long-enough-test-password\"}"))
+	setupRec := httptest.NewRecorder()
+	h.ServeHTTP(setupRec, setup)
+	if setupRec.Code != http.StatusCreated { t.Fatalf("setup status=%d body=%s",setupRec.Code,setupRec.Body.String()) }
+	cookies := setupRec.Result().Cookies()
+	if len(cookies)==0 { t.Fatal("setup did not issue a session cookie") }
+	sessionCookie := "amin_session="+cookies[0].Value
+
+	body := fmt.Sprintf("{\"name\":\"test-node\",\"address\":\"45.39.33.48\",\"agentAddress\":\"127.0.0.1\",\"agentPort\":%d,\"agentToken\":\"test-node-token-that-is-long-enough-123456\"}",port)
+	create := httptest.NewRequest(http.MethodPost,"/api/v1/nodes",strings.NewReader(body))
+	create.Header.Set("Cookie",sessionCookie)
+	create.Header.Set("X-AMIN-REQUEST","1")
+	createRec := httptest.NewRecorder()
+	h.ServeHTTP(createRec,create)
+	if createRec.Code != http.StatusCreated { t.Fatalf("create status=%d body=%s",createRec.Code,createRec.Body.String()) }
+	var created store.Node
+	if err:=json.Unmarshal(createRec.Body.Bytes(),&created);err!=nil{t.Fatal(err)}
+	if created.ID==""{t.Fatal("created node has no id")}
+
+	check := httptest.NewRequest(http.MethodGet,"/api/v1/nodes/"+created.ID+"/health",nil)
+	check.Header.Set("Cookie",sessionCookie)
+	checkRec := httptest.NewRecorder()
+	h.ServeHTTP(checkRec,check)
+	if checkRec.Code != http.StatusOK { t.Fatalf("health status=%d body=%s",checkRec.Code,checkRec.Body.String()) }
+
+	list := httptest.NewRequest(http.MethodGet,"/api/v1/nodes",nil)
+	list.Header.Set("Cookie",sessionCookie)
+	listRec := httptest.NewRecorder()
+	h.ServeHTTP(listRec,list)
+	var rows []store.Node
+	if err:=json.Unmarshal(listRec.Body.Bytes(),&rows);err!=nil{t.Fatal(err)}
+	if len(rows)!=1||rows[0].Status!="online"||rows[0].AgentVersion!="0.2.1"||rows[0].LastSeen==nil {
+		t.Fatalf("node health was not persisted: %#v",rows)
+	}
+	remove:=httptest.NewRequest(http.MethodDelete,"/api/v1/nodes/"+created.ID,nil)
+	remove.Header.Set("Cookie",sessionCookie)
+	remove.Header.Set("X-AMIN-REQUEST","1")
+	removeRec:=httptest.NewRecorder()
+	h.ServeHTTP(removeRec,remove)
+	if removeRec.Code!=http.StatusOK{t.Fatalf("node delete status=%d body=%s",removeRec.Code,removeRec.Body.String())}
+	listAfter:=httptest.NewRecorder()
+	h.ServeHTTP(listAfter,list)
+	if listAfter.Code!=http.StatusOK||listAfter.Body.String()!="[]\n"{t.Fatalf("node was not removed: status=%d body=%s",listAfter.Code,listAfter.Body.String())}
+}
+
+func TestNativeNodeAgentHealthAndAuthenticatedManagement(t *testing.T) {
+	const token = "test-node-token-that-is-long-enough-123456"
+	agentServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/health" {
+			_, _ = w.Write([]byte(`{"success":true,"msg":"","obj":{"service":"amin-node-agent","version":"0.2.2","uptimeSeconds":10}}`))
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer "+token {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"success":false,"msg":"unauthorized"}`))
+			return
+		}
+		switch r.Method+" "+r.URL.Path {
+		case "GET /api/v1/capabilities":
+			_, _ = w.Write([]byte(`{"success":true,"msg":"","obj":{"agentVersion":"0.2.2","features":["inbounds.list","inbounds.create","inbounds.delete","clients.create","clients.delete"],"protocols":["vless","vmess","trojan","shadowsocks"],"xrayManagement":true}}`))
+		case "GET /api/v1/inbounds":
+			_, _ = w.Write([]byte(`{"success":true,"msg":"","obj":[{"tag":"edge-vless","port":443,"protocol":"vless","settings":{"clients":[]}}]}`))
+		case "POST /api/v1/inbounds":
+			_, _ = w.Write([]byte(`{"success":true,"msg":"inbound created"}`))
+		case "DELETE /api/v1/inbounds/edge-vless":
+			_, _ = w.Write([]byte(`{"success":true,"msg":"inbound deleted"}`))
+		case "POST /api/v1/inbounds/edge-vless/clients":
+			_, _ = w.Write([]byte(`{"success":true,"msg":"client created"}`))
+		case "DELETE /api/v1/inbounds/edge-vless/clients":
+			_, _ = w.Write([]byte(`{"success":true,"msg":"client deleted"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer agentServer.Close()
+	host, portText, err := net.SplitHostPort(agentServer.Listener.Addr().String())
+	if err != nil { t.Fatal(err) }
+	port, _ := strconv.Atoi(portText)
+	dataPath := t.TempDir()+"/state.json"
+	t.Setenv("AMIN_PANEL_DATA", dataPath)
+	h := New()
+	setup := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader(`{"username":"admin","password":"long-enough-test-password"}`))
+	setupRec := httptest.NewRecorder()
+	h.ServeHTTP(setupRec, setup)
+	if setupRec.Code != http.StatusCreated { t.Fatalf("setup status=%d body=%s", setupRec.Code, setupRec.Body.String()) }
+	cookie := "amin_session="+setupRec.Result().Cookies()[0].Value
+
+	body := fmt.Sprintf(`{"name":"edge-node","address":"45.39.33.48","agentAddress":%q,"agentPort":%d,"agentToken":%q}`, host, port, token)
+	create := httptest.NewRequest(http.MethodPost, "/api/v1/nodes", strings.NewReader(body))
+	create.Header.Set("Cookie", cookie)
+	create.Header.Set("X-AMIN-REQUEST", "1")
+	created := httptest.NewRecorder()
+	h.ServeHTTP(created, create)
+	if created.Code != http.StatusCreated { t.Fatalf("create node status=%d body=%s", created.Code, created.Body.String()) }
+	if strings.Contains(created.Body.String(), token) || strings.Contains(created.Body.String(), "agentTokenEncrypted") { t.Fatalf("node credential leaked in create response: %s", created.Body.String()) }
+	var node store.Node
+	if err := json.Unmarshal(created.Body.Bytes(), &node); err != nil { t.Fatal(err) }
+
+	onDisk, err := os.ReadFile(dataPath)
+	if err != nil { t.Fatal(err) }
+	if strings.Contains(string(onDisk), token) { t.Fatal("plaintext node token was persisted") }
+
+	check := httptest.NewRequest(http.MethodGet, "/api/v1/nodes/"+node.ID+"/health", nil)
+	check.Header.Set("Cookie", cookie)
+	checked := httptest.NewRecorder()
+	h.ServeHTTP(checked, check)
+	if checked.Code != http.StatusOK { t.Fatalf("health status=%d body=%s", checked.Code, checked.Body.String()) }
+	if !strings.Contains(checked.Body.String(), "0.2.2") { t.Fatalf("agent version missing from health: %s", checked.Body.String()) }
+
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Cookie", cookie)
+		if method != http.MethodGet { req.Header.Set("X-AMIN-REQUEST", "1") }
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	caps := call(http.MethodGet, "/api/v1/node-agent/"+node.ID+"/capabilities", "")
+	if caps.Code != http.StatusOK || !strings.Contains(caps.Body.String(), "xrayManagement") { t.Fatalf("capabilities status=%d body=%s", caps.Code, caps.Body.String()) }
+	inbounds := call(http.MethodGet, "/api/v1/node-agent/"+node.ID+"/inbounds", "")
+	if inbounds.Code != http.StatusOK || !strings.Contains(inbounds.Body.String(), "edge-vless") { t.Fatalf("inbounds status=%d body=%s", inbounds.Code, inbounds.Body.String()) }
+	add := call(http.MethodPost, "/api/v1/node-agent/"+node.ID+"/inbounds", `{"tag":"edge-new","port":8443,"protocol":"vless","settings":{"clients":[]}}`)
+	if add.Code != http.StatusOK { t.Fatalf("add inbound status=%d body=%s", add.Code, add.Body.String()) }
+	addClient := call(http.MethodPost, "/api/v1/node-agent/"+node.ID+"/inbounds/edge-vless/clients", `{"email":"alice","id":"123e4567-e89b-12d3-a456-426614174000"}`)
+	if addClient.Code != http.StatusOK { t.Fatalf("add client status=%d body=%s", addClient.Code, addClient.Body.String()) }
+	delClient := call(http.MethodDelete, "/api/v1/node-agent/"+node.ID+"/inbounds/edge-vless/clients?email=alice", "")
+	if delClient.Code != http.StatusOK { t.Fatalf("delete client status=%d body=%s", delClient.Code, delClient.Body.String()) }
+}
+
 func TestHealth(t *testing.T) {
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
 	w := httptest.NewRecorder()
 	New().ServeHTTP(w, r)
@@ -18,6 +180,10 @@ func TestHealth(t *testing.T) {
 }
 
 func TestCapabilitiesDoNotClaimUnimplementedProtocols(t *testing.T) {
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
+	t.Setenv("AMIN_ENGINE_BASE_URL","")
+	t.Setenv("AMIN_ENGINE_USERNAME","")
+	t.Setenv("AMIN_ENGINE_PASSWORD","")
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/capabilities", nil)
 	w := httptest.NewRecorder()
 	New().ServeHTTP(w, r)
@@ -26,4 +192,77 @@ func TestCapabilitiesDoNotClaimUnimplementedProtocols(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil { t.Fatal(err) }
 	protocols, ok := body["protocols"].([]any)
 	if !ok || len(protocols) != 0 { t.Fatalf("foundation must not advertise unimplemented protocols: %#v", body["protocols"]) }
+	if body["engineBridge"] != true || body["engineConfigured"] != false { t.Fatalf("unexpected engine capability status: %#v",body) }
+}
+
+func TestFlattenEngineClientsUsesProtocolIdentityAndInbound(t *testing.T) {
+	settings,_:=json.Marshal(map[string]any{"clients":[]any{map[string]any{"id":"uuid-1","email":"alice","enable":true}}})
+	inbound,_:=json.Marshal(map[string]any{"id":7,"remark":"edge-vless","port":443,"protocol":"vless","settings":string(settings)})
+	rows:=flattenEngineClients([]json.RawMessage{inbound},[]string{"ALICE"},map[string]int64{"alice":1730000000},true)
+	if len(rows)!=1 { t.Fatalf("rows=%#v",rows) }
+	if rows[0]["inboundId"]!=7 || rows[0]["identity"]!="uuid-1" || rows[0]["email"]!="alice" {
+		t.Fatalf("unexpected flattened client: %#v",rows[0])
+	}
+	if rows[0]["online"] != true || rows[0]["lastOnline"] != int64(1730000000) {
+		t.Fatalf("live state was not projected: %#v", rows[0])
+	}
+}
+
+func TestClientIdentityUsesPasswordForUserPasswordProtocols(t *testing.T) {
+	got:=clientIdentity("l2tp",map[string]any{"id":"alice","password":"secret"})
+	if got!="secret" { t.Fatalf("identity=%q, want password",got) }
+}
+
+func TestEngineProtocolAllowlistIncludesXrayAndVPNProtocols(t *testing.T) {
+	for _, protocol := range []string{
+		"pptp", "l2tp", "l2tp-raw", "openvpn", "openconnect", "sstp", "ikev2",
+		"wireguard", "wg-c", "amneziawg", "awg", "gre", "mtproto", "ssh",
+		"vless", "vmess", "trojan", "shadowsocks", "anytls", "tuic", "naive",
+		"hysteria", "hysteria2",
+	} {
+		if !validProtocol(protocol) {
+			t.Errorf("validProtocol(%q) = false", protocol)
+		}
+	}
+}
+
+
+func TestCapabilitiesReportConfiguredEngineWithoutClaimingProtocolAcceptance(t *testing.T) {
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
+	t.Setenv("AMIN_ENGINE_BASE_URL","http://127.0.0.1:2053/panel")
+	t.Setenv("AMIN_ENGINE_USERNAME","admin")
+	t.Setenv("AMIN_ENGINE_PASSWORD","test-secret")
+	r:=httptest.NewRequest(http.MethodGet,"/api/v1/capabilities",nil)
+	w:=httptest.NewRecorder();New().ServeHTTP(w,r)
+	var body map[string]any
+	if err:=json.Unmarshal(w.Body.Bytes(),&body);err!=nil{t.Fatal(err)}
+	if body["engineConfigured"]!=true||body["engineBridge"]!=true{t.Fatalf("engine was not reported configured: %#v",body)}
+	if protocols,ok:=body["protocols"].([]any);!ok||len(protocols)!=0{t.Fatalf("unverified protocols were advertised: %#v",body["protocols"])}
+}
+
+
+func TestInboundPatchAPIUsesAuthenticatedEngineBridge(t *testing.T) {
+	engineServer:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path=="/panel/panel/api/inbounds/list"{_,_=w.Write([]byte(`{"success":true,"obj":[{"id":17,"protocol":"vless"}]}`));return}
+		if r.URL.Path!="/panel/panel/api/inbounds/update/17"{http.NotFound(w,r);return}
+		if err:=r.ParseForm();err!=nil{t.Error(err)}
+		if r.Form.Get("remark")!="updated-from-panel"||r.Form.Get("protocol")!="vless"{t.Errorf("unexpected inbound update form: %#v",r.Form)}
+		_,_=w.Write([]byte(`{"success":true,"obj":{"id":17,"remark":"updated-from-panel"}}`))
+	}))
+	defer engineServer.Close()
+	t.Setenv("AMIN_PANEL_DATA",t.TempDir()+"/panel.json")
+	t.Setenv("AMIN_ENGINE_BASE_URL",engineServer.URL+"/panel")
+	t.Setenv("AMIN_ENGINE_USERNAME","admin")
+	t.Setenv("AMIN_ENGINE_PASSWORD","engine-secret")
+	h:=New()
+	setup:=httptest.NewRequest(http.MethodPost,"/api/v1/auth/setup",strings.NewReader(`{"username":"admin","password":"long-enough-test-password"}`))
+	setupRec:=httptest.NewRecorder();h.ServeHTTP(setupRec,setup)
+	if setupRec.Code!=http.StatusCreated{t.Fatalf("setup status=%d body=%s",setupRec.Code,setupRec.Body.String())}
+	cookie:="amin_session="+setupRec.Result().Cookies()[0].Value
+	body:=`{"name":"updated-from-panel","protocol":"vless","port":8443,"enabled":true,"settings":{"clients":[],"decryption":"none"},"streamSettings":{},"sniffing":{}}`
+	req:=httptest.NewRequest(http.MethodPatch,"/api/v1/engine/inbounds/17",strings.NewReader(body))
+	req.Header.Set("Cookie",cookie);req.Header.Set("X-AMIN-REQUEST","1")
+	rec:=httptest.NewRecorder();h.ServeHTTP(rec,req)
+	if rec.Code!=http.StatusOK||!strings.Contains(rec.Body.String(),"updated-from-panel"){t.Fatalf("patch status=%d body=%s",rec.Code,rec.Body.String())}
 }

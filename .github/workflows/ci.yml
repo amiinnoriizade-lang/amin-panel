@@ -13,6 +13,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24.x'
+          go-version: '1.26.2'
+      - run: node --check web/app.js
+      - run: bash -n install.sh
+      - run: bash -n remote-node/install-node-agent.sh
+      - name: Validate systemd unit syntax
+        run: |
+          sudo install -d /opt/amin-panel/engine /opt/amin-node-agent
+          sudo install -m 0755 /usr/bin/true /opt/amin-panel/amin-panel
+          sudo install -m 0755 /usr/bin/true /opt/amin-panel/engine/amin-vpn-engine
+          sudo install -m 0755 /usr/bin/true /opt/amin-node-agent/amin-node-agent
+          systemd-analyze verify systemd/amin-panel.service systemd/amin-panel-engine.service remote-node/amin-node-agent.service
       - run: go test ./...
+      - run: go vet ./...
       - run: go build ./cmd/amin-panel
+      - name: Test and build remote node agent
+        working-directory: remote-node
+        run: |
+          go test ./...
+          go build -o /tmp/amin-node-agent .

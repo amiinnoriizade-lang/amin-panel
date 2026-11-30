@@ -1,39 +1,129 @@
 name: Release packages
 on:
   push:
+    branches: ["integration/real-vpn-engine"]
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - goarch: amd64
-            suffix: linux-amd64
-          - goarch: arm64
-            suffix: linux-arm64
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24.x'
-      - name: Build package
-        env:
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: 0
+          go-version: '1.26.2'
+          cache-dependency-path: engine/amin-vpn-engine/go.sum
+      - name: Validate panel before packaging
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          mkdir -p "dist/amin-panel-${VERSION}-${{ matrix.suffix }}"
-          go build -trimpath -ldflags "-s -w -X github.com/amiinnoriizade-lang/amin-panel/internal/httpapi.Version=${VERSION}" -o "dist/amin-panel-${VERSION}-${{ matrix.suffix }}/amin-panel" ./cmd/amin-panel
-          cp -a web install.sh systemd "dist/amin-panel-${VERSION}-${{ matrix.suffix }}/"
-          cp README.md LICENSE "dist/amin-panel-${VERSION}-${{ matrix.suffix }}/"
-          tar -C dist -czf "dist/amin-panel-${VERSION}-${{ matrix.suffix }}.tar.gz" "amin-panel-${VERSION}-${{ matrix.suffix }}"
-          sha256sum "dist/amin-panel-${VERSION}-${{ matrix.suffix }}.tar.gz" >> dist/SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+          node --check web/app.js
+          bash -n install.sh
+          go test ./...
+          go vet ./...
+      - name: Initialize pinned engine dependencies
+        working-directory: engine/amin-vpn-engine
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive
+          mkdir -p third_party
+          rm -rf third_party/Xray-core third_party/telemt
+          git init third_party/Xray-core
+          git -C third_party/Xray-core remote add origin https://github.com/Sir-MmD/Xray-core
+          git -C third_party/Xray-core fetch --depth 1 origin bacaa47268398bbeeddc9c3c88e1ee143101da21
+          git -C third_party/Xray-core checkout --detach FETCH_HEAD
+          git init third_party/telemt
+          git -C third_party/telemt remote add origin https://github.com/Sir-MmD/telemt
+          git -C third_party/telemt fetch --depth 1 origin 1e6549df23136a676ef8ec36ef0f1d9af2a1083d
+          git -C third_party/telemt checkout --detach FETCH_HEAD
+          test -f third_party/Xray-core/go.mod
+          test -f third_party/telemt/Cargo.toml
+      - name: Verify pinned engine source
+        run: |
+          test -f engine/amin-vpn-engine/go.mod
+          test -f engine/amin-vpn-engine/LICENSE
+          ENGINE_SHA="$(git -C engine/amin-vpn-engine rev-parse HEAD)"
+          echo "Pinned AminUI engine source: $ENGINE_SHA"
+          test "$ENGINE_SHA" = "de0919d5716198b28268e2c82fee3d8b85db0040"
+      - name: Build bundled VPN daemons and Xray core
+        working-directory: engine/amin-vpn-engine
+        run: bash ./build.sh --geo-lean --skip-submodules
+      - name: Build standalone VPN engine
+        working-directory: engine/amin-vpn-engine
+        run: |
+          mkdir -p ../../dist
+          go build -trimpath -ldflags "-s -w" -o ../../dist/amin-vpn-engine .
+          test -x ../../dist/amin-vpn-engine
+          ../../dist/amin-vpn-engine -v
+          sha256sum ../../dist/amin-vpn-engine > ../../dist/amin-vpn-engine.sha256
+      - name: Build and test standalone remote node agent
+        working-directory: remote-node
+        run: |
+          go test ./...
+          mkdir -p ../dist
+          go build -trimpath -ldflags "-s -w" -o ../dist/amin-node-agent .
+          test -x ../dist/amin-node-agent
+      - name: Smoke-test private engine provisioning
+        working-directory: .
+        run: |
+          DB="$RUNNER_TEMP/amin-engine-smoke/db"
+          BIN="$RUNNER_TEMP/amin-engine-smoke/bin"
+          LOG="$RUNNER_TEMP/amin-engine-smoke/logs"
+          mkdir -p "$DB" "$BIN" "$LOG"
+          sudo env VPNUI_DB_FOLDER="$DB" VPNUI_BIN_FOLDER="$BIN" VPNUI_LOG_FOLDER="$LOG" dist/amin-vpn-engine --random > "$RUNNER_TEMP/amin-engine-random.out" 2>&1
+          sudo env VPNUI_DB_FOLDER="$DB" VPNUI_BIN_FOLDER="$BIN" VPNUI_LOG_FOLDER="$LOG" dist/amin-vpn-engine setting --listenIP 127.0.0.1
+          sudo env VPNUI_DB_FOLDER="$DB" VPNUI_BIN_FOLDER="$BIN" VPNUI_LOG_FOLDER="$LOG" dist/amin-vpn-engine info --json > "$RUNNER_TEMP/amin-engine-info.json"
+          python3 - "$RUNNER_TEMP/amin-engine-info.json" "$RUNNER_TEMP/amin-engine-random.out" <<'PY'
+          import json, re, sys
+          info = json.load(open(sys.argv[1], encoding="utf-8"))
+          generated = open(sys.argv[2], encoding="utf-8").read()
+          assert info.get("listenIP") == "127.0.0.1", info
+          assert isinstance(info.get("port"), int) and 1 <= info["port"] <= 65535, info
+          assert info.get("username"), info
+          assert info.get("webBasePath", "").startswith("/"), info
+          assert re.search(r"^\s*Password:\s*\S+", generated, re.M), "engine did not print a generated admin password"
+          print("Engine provisioning smoke test passed: randomized credentials, private bind and API endpoint metadata verified.")
+          PY
+      - uses: actions/setup-go@v5
         with:
+          go-version: '1.26.2'
+      - name: Build standalone AMIN PANEL and assemble install bundle
+        env:
+          CGO_ENABLED: 0
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          PKG="amin-panel-${VERSION}-linux-amd64"
+          mkdir -p "dist/${PKG}/engine"
+          go build -trimpath -ldflags "-s -w -X github.com/amiinnoriizade-lang/amin-panel/internal/httpapi.Version=${VERSION}" -o "dist/${PKG}/amin-panel" ./cmd/amin-panel
+          install -m 0755 dist/amin-vpn-engine "dist/${PKG}/engine/amin-vpn-engine"
+          (cd "dist/${PKG}/engine" && sha256sum amin-vpn-engine > amin-vpn-engine.sha256)
+          cp -a web install.sh systemd "dist/${PKG}/"
+          mkdir -p "dist/${PKG}/remote-node"
+          install -m 0755 dist/amin-node-agent "dist/${PKG}/remote-node/amin-node-agent"
+          cp -a remote-node/install-node-agent.sh remote-node/amin-node-agent.service remote-node/README.md "dist/${PKG}/remote-node/"
+          cp README.md LICENSE "dist/${PKG}/"
+          tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
+          (cd dist && sha256sum amin-panel-linux-amd64.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amin-panel-standalone-linux-amd64
+          path: |
+            dist/amin-panel-linux-amd64.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          generate_release_notes: true
           files: |
-            dist/*.tar.gz
+            dist/amin-panel-linux-amd64.tar.gz
             dist/SHA256SUMS

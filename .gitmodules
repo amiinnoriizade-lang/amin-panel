@@ -1,0 +1,4 @@
+[submodule "engine/amin-vpn-engine"]
+	path = engine/amin-vpn-engine
+	url = https://github.com/amiinnoriizade-lang/amin-vpn-ui.git
+	branch = main

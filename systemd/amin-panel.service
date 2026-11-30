@@ -1,7 +1,7 @@
 [Unit]
 Description=AMIN PANEL native control plane
-After=network-online.target
-Wants=network-online.target
+After=network-online.target amin-panel-engine.service
+Wants=network-online.target amin-panel-engine.service
 
 [Service]
 Type=simple
@@ -9,6 +9,7 @@ User=amin-panel
 Group=amin-panel
 WorkingDirectory=/opt/amin-panel
 Environment=AMIN_PANEL_ADDR=127.0.0.1:8090
+EnvironmentFile=-/etc/amin-panel/engine.env
 ExecStart=/opt/amin-panel/amin-panel
 Restart=on-failure
 RestartSec=3
