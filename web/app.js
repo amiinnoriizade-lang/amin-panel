@@ -15,6 +15,41 @@ function renderProtocols(){const root=$("protocol-grid");root.replaceChildren();
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;render()}));
 $("add-action").addEventListener("click",()=>openForm(page));
 function field(label,name,type="text",required=true,extra=""){return '<label class="field">'+label+'<input name="'+name+'" type="'+type+'" '+(required?"required":"")+' '+extra+'></label>'}
-function openForm(kind){$("modal-error").textContent="";$("data-form").replaceChildren();$("modal-title").textContent=kind==="nodes"?"ثبت نود جدید":kind==="clients"?"افزودن کاربر واقعی":"ساخت اینباند واقعی";let html="";if(kind==="clients"){if(!inbounds.length){$("modal-error").textContent="ابتدا باید یک inbound واقعی در موتور VPN ایجاد شود.";return}html='<label class="field">اینباند<select name="inboundId" required>'+inbounds.map(x=>'<option value="'+x.id+'">'+String(x.remark||("Inbound "+x.id)).replace(/[&<>"]/g,"")+\" (#\"+x.id+\")</option>\").join("")+'</select></label><label class="field">اطلاعات کاربر مطابق پروتکل انتخاب‌شده (JSON)<textarea name="settings" rows="9" required>{\n  "clients": [\n    {\n      "id": "UUID_OR_PROTOCOL_ID",\n      "email": "username",\n      "enable": true\n    }\n  ]\n}</textarea></label>'}else if(kind==="nodes"){html=field("نام نمایشی نود","name")+field("آدرس IP نود","address")+field("پورت Agent","agentPort","number",true,'value="8787" min="1" max="65535"')}else{const opts=protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("");html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<label class="field">تنظیمات اختصاصی پروتکل (JSON)<textarea name="settings" rows="5">{}</textarea></label>'};$("data-form").innerHTML=html+'<button class="primary" type="submit">ذخیره اطلاعات</button>';$("modal").classList.remove("hidden");$("data-form").onsubmit=async e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target).entries());if(kind==="nodes")obj.agentPort=Number(obj.agentPort);else if(kind==="clients"){obj.inboundId=Number(obj.inboundId);try{obj.settings=JSON.parse(obj.settings)}catch{$("modal-error").textContent="JSON کاربر معتبر نیست";return}}else{obj.port=Number(obj.port);obj.enabled=true;try{obj.settings=JSON.parse(obj.settings||"{}")}catch{ $("modal-error").textContent="JSON تنظیمات معتبر نیست";return}}try{await api(kind==="nodes"?"/api/v1/nodes":kind==="clients"?"/api/v1/engine/clients":"/api/v1/engine/inbounds",{method:"POST",body:JSON.stringify(kind==="nodes"?obj:kind==="clients"?{inboundId:obj.inboundId,settings:obj.settings}:{name:obj.name,protocol:obj.protocol,port:obj.port,listen:obj.listen||"",enabled:obj.enabled,settings:obj.settings})});$("modal").classList.add("hidden");await loadAll();render()}catch(err){$("modal-error").textContent=err.message}}}
+function openForm(kind){
+ $("modal-error").textContent="";
+ $("data-form").replaceChildren();
+ $("modal-title").textContent=kind==="nodes"?"ثبت نود جدید":kind==="clients"?"افزودن کاربر واقعی":"ساخت اینباند واقعی";
+ let html="";
+ if(kind==="clients"){
+  if(!inbounds.length){$("modal-error").textContent="ابتدا باید یک inbound واقعی در موتور VPN ایجاد شود.";return}
+  const choices=inbounds.map(x=>'<option value="'+x.id+'">'+String(x.remark||("Inbound "+x.id)).replace(/[&<>"]/g,"")+' (#'+x.id+')</option>').join("");
+  html='<label class="field">اینباند<select name="inboundId" required>'+choices+'</select></label><label class="field">اطلاعات کاربر مطابق پروتکل انتخاب‌شده (JSON)<textarea name="settings" rows="9" required>{\n  "clients": [\n    {\n      "id": "UUID_OR_PROTOCOL_ID",\n      "email": "username",\n      "enable": true\n    }\n  ]\n}</textarea></label>';
+ }else if(kind==="nodes"){
+  html=field("نام نمایشی نود","name")+field("آدرس IP نود","address")+field("پورت Agent","agentPort","number",true,'value="8787" min="1" max="65535"');
+ }else{
+  const opts=protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("");
+  html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<label class="field">تنظیمات اختصاصی پروتکل (JSON)<textarea name="settings" rows="5">{}</textarea></label>';
+ }
+ $("data-form").innerHTML=html+'<button class="primary" type="submit">ذخیره اطلاعات</button>';
+ $("modal").classList.remove("hidden");
+ $("data-form").onsubmit=async e=>{
+  e.preventDefault();
+  const obj=Object.fromEntries(new FormData(e.target).entries());
+  if(kind==="nodes")obj.agentPort=Number(obj.agentPort);
+  else if(kind==="clients"){
+   obj.inboundId=Number(obj.inboundId);
+   try{obj.settings=JSON.parse(obj.settings)}catch{$("modal-error").textContent="JSON کاربر معتبر نیست";return}
+  }else{
+   obj.port=Number(obj.port);obj.enabled=true;
+   try{obj.settings=JSON.parse(obj.settings||"{}")}catch{$("modal-error").textContent="JSON تنظیمات معتبر نیست";return}
+  }
+  try{
+   const url=kind==="nodes"?"/api/v1/nodes":kind==="clients"?"/api/v1/engine/clients":"/api/v1/engine/inbounds";
+   const body=kind==="nodes"?obj:kind==="clients"?{inboundId:obj.inboundId,settings:obj.settings}:{name:obj.name,protocol:obj.protocol,port:obj.port,listen:obj.listen||"",enabled:obj.enabled,settings:obj.settings};
+   await api(url,{method:"POST",body:JSON.stringify(body)});
+   $("modal").classList.add("hidden");await loadAll();render();
+  }catch(err){$("modal-error").textContent=err.message}
+ };
+}
 $("modal-close").addEventListener("click",()=>$("modal").classList.add("hidden"));$("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.add("hidden")});
 boot();
