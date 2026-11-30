@@ -34,6 +34,38 @@ func TestEngineClientLoginAndList(t *testing.T){
 	var row map[string]any;if err=json.Unmarshal(rows[0],&row);err!=nil{t.Fatal(err)}
 	if row["protocol"]!="pptp"{t.Fatalf("unexpected row: %#v",row)}
 }
+func TestOnlineAndLastOnlineUseAminUIEndpoints(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/panel/login" {
+			http.SetCookie(w, &http.Cookie{Name:"vpn-ui", Value:"session", Path:"/panel"})
+			_, _ = w.Write([]byte("{\"success\":true}"))
+			return
+		}
+		switch r.URL.Path {
+		case "/panel/panel/api/inbounds/onlines":
+			if r.Method != http.MethodPost { t.Errorf("onlines method=%s", r.Method) }
+			_, _ = w.Write([]byte("{\"success\":true,\"obj\":[\"alice\",\"bob\"]}"))
+		case "/panel/panel/api/inbounds/lastOnline":
+			if r.Method != http.MethodPost { t.Errorf("lastOnline method=%s", r.Method) }
+			_, _ = w.Write([]byte("{\"success\":true,\"obj\":{\"alice\":1730000000}}"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer s.Close()
+	t.Setenv("AMIN_ENGINE_BASE_URL", s.URL+"/panel")
+	t.Setenv("AMIN_ENGINE_USERNAME", "admin")
+	t.Setenv("AMIN_ENGINE_PASSWORD", "secret")
+	c, err := FromEnv()
+	if err != nil { t.Fatal(err) }
+	online, err := c.OnlineClients()
+	if err != nil { t.Fatal(err) }
+	if len(online) != 2 || online[0] != "alice" { t.Fatalf("online=%v", online) }
+	last, err := c.LastOnline()
+	if err != nil { t.Fatal(err) }
+	if last["alice"] != 1730000000 { t.Fatalf("last online=%v", last) }
+}
+
 func TestAddInboundValidatesProtocolAndJSON(t *testing.T){
 	c:=&Client{}
 	_,err:=c.AddInbound(InboundInput{Name:"vpn",Protocol:"unknown",Port:443})
