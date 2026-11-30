@@ -120,10 +120,24 @@ func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
 	form.Set("settings",string(in.Settings));form.Set("streamSettings",string(in.StreamSettings));form.Set("sniffing",string(in.Sniffing))
 	return c.request(http.MethodPost,"/panel/api/inbounds/add",form)
 }
+func canonicalEngineProtocol(protocol string) string {
+	switch protocol {
+	case "l2tp-raw","l2tp-ipsec": return "l2tp"
+	case "amneziawg": return "awg"
+	case "hysteria2": return "hysteria"
+	default: return protocol
+	}
+}
+
 func (c *Client) UpdateInbound(id int, in InboundInput) (json.RawMessage,error) {
 	if id<=0{return nil,errors.New("invalid inbound id")}
 	if len(strings.TrimSpace(in.Name))<2||in.Port<1||in.Port>65535{return nil,errors.New("invalid inbound name or port")}
 	if !validProtocol(in.Protocol){return nil,errors.New("unsupported protocol")}
+	rows,err:=c.ListInbounds();if err!=nil{return nil,err}
+	currentProtocol:=""
+	for _,raw:=range rows{var current struct{ID int `json:"id"`;Protocol string `json:"protocol"`};if json.Unmarshal(raw,&current)==nil&&current.ID==id{currentProtocol=current.Protocol;break}}
+	if currentProtocol==""{return nil,fmt.Errorf("inbound %d was not found on the VPN engine",id)}
+	if canonicalEngineProtocol(currentProtocol)!=canonicalEngineProtocol(in.Protocol){return nil,errors.New("an inbound protocol cannot be changed in place; delete and recreate it")}
 	if len(in.Settings)==0{in.Settings=json.RawMessage("{}")}
 	if in.Protocol=="l2tp-raw"||in.Protocol=="l2tp-ipsec"{
 		var settings map[string]any
