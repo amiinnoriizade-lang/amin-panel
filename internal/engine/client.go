@@ -1,0 +1,109 @@
+package engine
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+var ErrNotConfigured = errors.New("VPN engine is not configured")
+
+type Client struct {
+	base *url.URL
+	username, password string
+	http *http.Client
+	mu sync.Mutex
+}
+
+func FromEnv() (*Client,error) {
+	raw:=strings.TrimRight(strings.TrimSpace(os.Getenv("AMIN_ENGINE_BASE_URL")),"/")
+	user:=os.Getenv("AMIN_ENGINE_USERNAME")
+	pass:=os.Getenv("AMIN_ENGINE_PASSWORD")
+	if raw==""||user==""||pass=="" { return nil,ErrNotConfigured }
+	u,err:=url.Parse(raw);if err!=nil||u.Scheme==""||u.Host=="" { return nil,fmt.Errorf("invalid AMIN_ENGINE_BASE_URL") }
+	if u.Scheme!="http"&&u.Scheme!="https" { return nil,fmt.Errorf("engine URL must use http or https") }
+	if u.Scheme=="http"&&!isLoopbackHost(u.Hostname()) { return nil,fmt.Errorf("plain HTTP engine connections must use loopback") }
+	jar,_:=cookiejar.New(nil)
+	return &Client{base:u,username:user,password:pass,http:&http.Client{Jar:jar,Timeout:15*time.Second}},nil
+}
+func isLoopbackHost(host string)bool{if host=="localhost"{return true};ip:=netParseIP(host);return ip!=nil&&ip.IsLoopback()}
+func netParseIP(s string) net.IP { return net.ParseIP(s) }
+func (c *Client) endpoint(path string)string{return strings.TrimRight(c.base.String(),"/")+path}
+func (c *Client) loginLocked()error{
+	form:=url.Values{"username":{c.username},"password":{c.password}}
+	req,err:=http.NewRequest(http.MethodPost,c.endpoint("/login"),strings.NewReader(form.Encode()));if err!=nil{return err}
+	req.Header.Set("Content-Type","application/x-www-form-urlencoded");req.Header.Set("X-Requested-With","XMLHttpRequest")
+	resp,err:=c.http.Do(req);if err!=nil{return err};defer resp.Body.Close()
+	var out struct{Success bool `json:"success"`;Msg string `json:"msg"`}
+	if err=json.NewDecoder(io.LimitReader(resp.Body,1<<20)).Decode(&out);err!=nil{return fmt.Errorf("engine login returned invalid response: %w",err)}
+	if resp.StatusCode!=http.StatusOK||!out.Success{return fmt.Errorf("engine login failed: %s",out.Msg)}
+	return nil
+}
+type envelope struct{Success bool `json:"success"`;Msg string `json:"msg"`;Obj json.RawMessage `json:"obj"`}
+func (c *Client) request(method,path string,form url.Values)(json.RawMessage,error){
+	c.mu.Lock();defer c.mu.Unlock()
+	do:=func()(envelope,int,error){
+		var body io.Reader
+		if form!=nil{body=strings.NewReader(form.Encode())}
+		req,err:=http.NewRequest(method,c.endpoint(path),body);if err!=nil{return envelope{},0,err}
+		req.Header.Set("X-Requested-With","XMLHttpRequest")
+		if form!=nil{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
+		resp,err:=c.http.Do(req);if err!=nil{return envelope{},0,err};defer resp.Body.Close()
+		var out envelope
+		err=json.NewDecoder(io.LimitReader(resp.Body,4<<20)).Decode(&out)
+		return out,resp.StatusCode,err
+	}
+	out,status,err:=do()
+	if err!=nil{return nil,fmt.Errorf("engine API response: %w",err)}
+	if status==http.StatusUnauthorized||status==http.StatusNotFound {
+		if err=c.loginLocked();err!=nil{return nil,err}
+		out,status,err=do();if err!=nil{return nil,err}
+	}
+	if status<200||status>=300{return nil,fmt.Errorf("engine API HTTP %d",status)}
+	if !out.Success{return nil,fmt.Errorf("engine rejected operation: %s",out.Msg)}
+	return out.Obj,nil
+}
+func (c *Client) ListInbounds()([]json.RawMessage,error){
+	raw,err:=c.request(http.MethodGet,"/panel/api/inbounds/list",nil);if err!=nil{return nil,err}
+	var rows []json.RawMessage;if len(raw)==0||string(raw)=="null"{return []json.RawMessage{},nil}
+	if err=json.Unmarshal(raw,&rows);err!=nil{return nil,fmt.Errorf("decode engine inbounds: %w",err)}
+	return rows,nil
+}
+type InboundInput struct{
+	Name string `json:"name"`
+	Protocol string `json:"protocol"`
+	Port int `json:"port"`
+	Listen string `json:"listen"`
+	Enabled bool `json:"enabled"`
+	Settings json.RawMessage `json:"settings"`
+	StreamSettings json.RawMessage `json:"streamSettings"`
+	Sniffing json.RawMessage `json:"sniffing"`
+}
+func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
+	if len(strings.TrimSpace(in.Name))<2||in.Port<1||in.Port>65535{return nil,errors.New("invalid inbound name or port")}
+	if !validProtocol(in.Protocol){return nil,errors.New("unsupported protocol")}
+	if len(in.Settings)==0{in.Settings=json.RawMessage("{}")}
+	if len(in.StreamSettings)==0{in.StreamSettings=json.RawMessage("{}")}
+	if len(in.Sniffing)==0{in.Sniffing=json.RawMessage("{}")}
+	for _,b:=range [][]byte{in.Settings,in.StreamSettings,in.Sniffing}{if !json.Valid(b){return nil,errors.New("settings must be valid JSON")}}
+	form:=url.Values{}
+	form.Set("remark",in.Name);form.Set("enable",strconv.FormatBool(in.Enabled));form.Set("listen",in.Listen);form.Set("port",strconv.Itoa(in.Port));form.Set("protocol",in.Protocol)
+	form.Set("settings",string(in.Settings));form.Set("streamSettings",string(in.StreamSettings));form.Set("sniffing",string(in.Sniffing))
+	return c.request(http.MethodPost,"/panel/api/inbounds/add",form)
+}
+func (c *Client) DeleteInbound(id int)(json.RawMessage,error){
+	if id<=0{return nil,errors.New("invalid inbound id")}
+	return c.request(http.MethodPost,fmt.Sprintf("/panel/api/inbounds/del/%d",id),url.Values{})
+}
+func validProtocol(p string)bool{switch p{case "l2tp","pptp","openvpn","openconnect","sstp","ikev2","wg-c","awg","gre","mtproto","ssh","vless","vmess","trojan","shadowsocks","anytls","tuic","naive":return true};return false}
+var _ = bytes.MinRead
