@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const protocolList=[["pptp","PPTP"],["l2tp-raw","L2TP RAW"],["l2tp","L2TP / IPsec"],["openvpn","OpenVPN"],["openconnect","OpenConnect"],["sstp","SSTP"],["ikev2","IKEv2 / IPsec"],["wg-c","WireGuard (kernel)"],["amneziawg","AmneziaWG"],["gre","GRE"],["mtproto","MTProto Proxy"],["ssh","SSH Tunnel"],["wireguard","WireGuard (Xray)"],["vless","VLESS"],["vmess","VMess"],["trojan","Trojan"],["shadowsocks","Shadowsocks"],["anytls","AnyTLS"],["tuic","TUIC"],["naive","Naive"],["hysteria","Hysteria"],["hysteria2","Hysteria 2"]];
 let page="overview",nodes=[],inbounds=[],clients=[],engineError="",clientError="";
 let activeNode=null,nodeCapabilities=null,nodeSystem=null,remoteInbounds=[];
-let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false;
+let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false,systemMetrics=null;
 async function api(url,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};if(opts.method&&opts.method!=="GET")headers["X-AMIN-REQUEST"]="1";const r=await fetch(url,{...opts,headers,credentials:"same-origin"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"درخواست انجام نشد");return d}
 function showAuth(setup){$("auth").classList.remove("hidden");$("app").classList.add("hidden");$("auth-caption").textContent=setup?"ساخت حساب مدیر اصلی (حداقل ۱۲ نویسه برای رمز عبور)":"ورود به مرکز مدیریت شبکه";$("auth-submit").textContent=setup?"ساخت مدیر و ورود":"ورود امن";$("password").autocomplete=setup?"new-password":"current-password"}
 async function boot(){try{const s=await api("/api/v1/auth/status");if(!s.authenticated){showAuth(s.setupRequired);$("auth-form").dataset.setup=s.setupRequired?"1":"0";return} $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("admin-name").textContent=s.username||"مدیر";await loadAll();render();startLiveRefresh()}catch(e){showAuth(false);$("auth-error").textContent=e.message}}
@@ -31,7 +31,7 @@ function fmtUptime(n){n=Math.max(0,Number(n)||0);const d=Math.floor(n/86400),h=M
 function setMeter(id,pct){const el=$(id);if(!el)return;const bar=el.closest(".resource")?.querySelector(".meter i");if(bar)bar.style.width=Math.max(0,Math.min(100,Number(pct)||0))+"%"}
 async function updateSystemMetrics(){
  try{
-  const m=await api("/api/v1/system/metrics"),ram=m.ram||{},disk=m.disk||{},loc=m.location||{},net=m.network||{};
+  const m=await api("/api/v1/system/metrics"),ram=m.ram||{},disk=m.disk||{},loc=m.location||{},net=m.network||{};systemMetrics=m;
   $("cpu-value").textContent=Number(m.cpu?.percent||0).toLocaleString("fa-IR")+"٪";
   $("cpu-model").textContent=(m.cores||"—")+" هسته · "+(m.arch||"");
   $("ram-value").textContent=Number(ram.percent||0).toLocaleString("fa-IR")+"٪";
@@ -196,7 +196,7 @@ function renderEngineInbounds(){
   const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>openInboundEditor(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("اینباند واقعی حذف شود؟"))return;try{await api("/api/v1/engine/inbounds/"+x.id,{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
-  td.append(edit,del);tr.append(td);b.append(tr);
+  td.append(share,edit,del);tr.append(td);b.append(tr);
  });
  t.append(b);wrap.append(t);
 }
@@ -341,6 +341,34 @@ function openClientEditor({inboundId,protocol,identity,raw,email}){
  };
 }
 function editEngineClient(x){openClientEditor(x)}
+function connectionConfig(x){
+ const inbound=inbounds.find(v=>Number(v.id)===Number(x.inboundId));if(!inbound)return "";
+ const host=systemMetrics?.location?.publicIP||"";if(!host)return "";
+ const port=Number(inbound.port),protocol=String(x.protocol||"").toLowerCase(),email=String(x.email||x.username||"user");
+ const stream=parseEngineJSON(inbound.streamSettings,{}),network=stream.network||"tcp",security=stream.security||"none";
+ const params=new URLSearchParams();params.set("type",network);
+ let sni="",path="",service="",fp="chrome";
+ if(security==="tls"){const tls=stream.tlsSettings||{};sni=tls.serverName||host;fp=tls.fingerprint||"chrome";if(tls.alpn)params.set("alpn",Array.isArray(tls.alpn)?tls.alpn.join(","):tls.alpn)}
+ if(security==="reality"){const r=stream.realitySettings||{};sni=r.serverName||host;fp=r.fingerprint||"chrome";if(r.publicKey)params.set("pbk",r.publicKey);if(r.shortId)params.set("sid",r.shortId);if(r.spiderX)params.set("spx",r.spiderX)}
+ if(network==="ws"){const ws=stream.wsSettings||{};path=ws.path||"/";if(ws.headers?.Host)params.set("host",ws.headers.Host)}
+ if(network==="grpc"){service=stream.grpcSettings?.serviceName||"";if(service)params.set("serviceName",service)}
+ if(security!=="none"&&sni)params.set("sni",sni);if(security!=="none")params.set("fp",fp);if(security!=="none")params.set("security",security);
+ if(path)params.set("path",path);
+ const id=String(x.identity||"");
+ if(protocol==="vless")return "vless://"+encodeURIComponent(id)+"@"+host+":"+port+"?"+params.toString()+"#"+encodeURIComponent(email);
+ if(protocol==="trojan")return "trojan://"+encodeURIComponent(id)+"@"+host+":"+port+"?"+params.toString()+"#"+encodeURIComponent(email);
+ if(protocol==="vmess"){
+  const cfg={v:"2",ps:email,add:host,port:String(port),id,aid:"0",scy:"auto",net:network,type:"none",host:"",path:"",tls:security==="tls"?"tls":""};
+  if(network==="ws"){cfg.host=stream.wsSettings?.headers?.Host||"";cfg.path=stream.wsSettings?.path||"/"}
+  if(security==="tls")cfg.sni=sni;
+  return "vmess://"+btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
+ }
+ if(protocol==="shadowsocks"){
+  const settings=parseEngineJSON(inbound.settings,{}),method=x.raw?.method||settings.method||"chacha20-ietf-poly1305",password=x.raw?.password||id;
+  return "ss://"+btoa(unescape(encodeURIComponent(method+":"+password)))+"@"+host+":"+port+"?"+params.toString()+"#"+encodeURIComponent(email);
+ }
+ return "";
+}
 function renderEngineClients(){
  const wrap=$("view");wrap.replaceChildren();
  if(clientError){const p=document.createElement("div");p.className="empty";p.textContent="دریافت کاربران از موتور VPN ممکن نیست: "+clientError;wrap.append(p);return}
@@ -354,7 +382,8 @@ function renderEngineClients(){
   const used=Number(x.up||0)+Number(x.down||0);
   const lastSeen=Number(x.lastOnline)>0?new Date(Number(x.lastOnline)*1000).toLocaleString("fa-IR"):"—";
   [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":x.online===true?"آنلاین":x.online===false?"آفلاین":"نامشخص",lastSeen,(()=>{const s=liveSpeeds.get(String(x.inboundId)+":"+String(x.identity));return s?"↑ "+formatRate(s.up)+"  ↓ "+formatRate(s.down):"در حال نمونه‌گیری"})(),(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
-  const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
+  const td=document.createElement("td"),share=document.createElement("button"),edit=document.createElement("button"),del=document.createElement("button");
+  share.textContent="کد اتصال";share.addEventListener("click",async()=>{const cfg=connectionConfig(x);if(!cfg){alert("برای ساخت لینک، IP عمومی سرور را در تنظیمات نصب وارد کنید یا این پروتکل هنوز لینک استاندارد خودکار ندارد.");return}try{await navigator.clipboard.writeText(cfg);alert("لینک اتصال کپی شد.\n"+cfg)}catch{const w=window.open("","_blank");if(w){w.document.write("<textarea style=\\"width:100%;height:90vh\\">"+cfg.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</textarea>")}else alert(cfg)}});
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>editEngineClient(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("کاربر "+(x.email||x.identity)+" از اینباند حذف شود؟"))return;try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
   td.append(edit,del);tr.append(td);b.append(tr);
