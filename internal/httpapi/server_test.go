@@ -70,6 +70,15 @@ func TestNodeHealthProbeUpdatesStoredNodeStatus(t *testing.T) {
 	if len(rows)!=1||rows[0].Status!="online"||rows[0].AgentVersion!="0.2.1"||rows[0].LastSeen==nil {
 		t.Fatalf("node health was not persisted: %#v",rows)
 	}
+	remove:=httptest.NewRequest(http.MethodDelete,"/api/v1/nodes/"+created.ID,nil)
+	remove.Header.Set("Cookie",sessionCookie)
+	remove.Header.Set("X-AMIN-REQUEST","1")
+	removeRec:=httptest.NewRecorder()
+	h.ServeHTTP(removeRec,remove)
+	if removeRec.Code!=http.StatusOK{t.Fatalf("node delete status=%d body=%s",removeRec.Code,removeRec.Body.String())}
+	listAfter:=httptest.NewRecorder()
+	h.ServeHTTP(listAfter,list)
+	if listAfter.Code!=http.StatusOK||listAfter.Body.String()!="[]\\n"{t.Fatalf("node was not removed: status=%d body=%s",listAfter.Code,listAfter.Body.String())}
 }
 
 func TestHealth(t *testing.T) {
