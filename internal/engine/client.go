@@ -60,6 +60,7 @@ func (c *Client) request(method,path string,form url.Values)(json.RawMessage,err
 		if form!=nil{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
 		resp,err:=c.http.Do(req);if err!=nil{return envelope{},0,err};defer resp.Body.Close()
 		var out envelope
+		if resp.StatusCode==http.StatusUnauthorized||resp.StatusCode==http.StatusNotFound{return out,resp.StatusCode,nil}
 		err=json.NewDecoder(io.LimitReader(resp.Body,4<<20)).Decode(&out)
 		return out,resp.StatusCode,err
 	}
