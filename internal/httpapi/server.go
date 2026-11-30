@@ -95,7 +95,7 @@ func New() http.Handler {
 		agentAddress:=strings.TrimSpace(in.AgentAddress);if agentAddress==""{agentAddress=in.Address}
 		agentIP:=net.ParseIP(agentAddress)
 		if agentIP==nil{writeJSON(w,http.StatusBadRequest,response{"error":"agentAddress must be an IP address"});return}
-		if !in.AgentTLS&&!agentIP.IsPrivate()&&!agentIP.IsLoopback()&&!agentIP.IsLinkLocalUnicast(){writeJSON(w,http.StatusBadRequest,response{"error":"plain HTTP agents are allowed only on private, loopback or link-local IPs; use HTTPS for public agents"});return}
+		if !agentAddressAllowed(agentIP,in.AgentTLS){writeJSON(w,http.StatusBadRequest,response{"error":"plain HTTP agents are allowed only on private, loopback or link-local IPs; use HTTPS for public agents"});return}
 		id:=newID();n:=store.Node{ID:id,Name:strings.TrimSpace(in.Name),Address:in.Address,AgentAddress:agentAddress,AgentPort:in.AgentPort,AgentTLS:in.AgentTLS,Status:"unpaired",CreatedAt:time.Now().UTC()}
 		if e:=db.Update(func(s *store.State)error{s.Nodes=append(s.Nodes,n);return nil});e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"storage failure"});return}
 		writeJSON(w,http.StatusCreated,n)
@@ -110,7 +110,7 @@ func New() http.Handler {
 		if !found{writeJSON(w,http.StatusNotFound,response{"error":"node not found"});return}
 		host:=node.AgentAddress;if host==""{host=node.Address}
 		ip:=net.ParseIP(host);if ip==nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid stored agent address"});return}
-		if !node.AgentTLS&&!ip.IsPrivate()&&!ip.IsLoopback()&&!ip.IsLinkLocalUnicast(){writeJSON(w,http.StatusBadRequest,response{"error":"refusing plain HTTP to a public agent address"});return}
+		if !agentAddressAllowed(ip,node.AgentTLS){writeJSON(w,http.StatusBadRequest,response{"error":"refusing plain HTTP to a public agent address"});return}
 		scheme:="http";if node.AgentTLS{scheme="https"}
 		target:=scheme+"://"+net.JoinHostPort(host,strconv.Itoa(node.AgentPort))+"/health"
 		req,e:=http.NewRequestWithContext(r.Context(),http.MethodGet,target,nil);if e!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid agent request"});return}
@@ -124,10 +124,11 @@ func New() http.Handler {
 			_ = db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="offline";s.Nodes[i].LastError=msg}};return nil})
 			writeJSON(w,http.StatusBadGateway,response{"error":msg});return
 		}
-		if ok,exists:=health["ok"].(bool);exists&&!ok{writeJSON(w,http.StatusBadGateway,response{"error":"agent reported unhealthy status","health":health});return}
+		if ok,exists:=health["ok"].(bool);exists&&!ok{_ = db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="offline";s.Nodes[i].LastError="agent reported unhealthy status"}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"agent reported unhealthy status","health":health});return}
 		now:=time.Now().UTC()
 		version,_:=health["version"].(string)
 		if e=db.Update(func(s *store.State)error{for i:=range s.Nodes{if s.Nodes[i].ID==id{s.Nodes[i].Status="online";s.Nodes[i].AgentVersion=version;s.Nodes[i].LastSeen=&now;s.Nodes[i].LastError=""}};return nil});e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"failed to persist node health"});return}
+		node.Status="online";node.AgentVersion=version;node.LastSeen=&now;node.LastError=""
 		writeJSON(w,http.StatusOK,response{"node":node,"health":health,"checkedAt":now})
 	})))
 	mux.Handle("/api/v1/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
@@ -147,6 +148,10 @@ func New() http.Handler {
 	})))
 	mux.Handle("/",http.FileServer(http.Dir("web")))
 	return securityHeaders(mux)
+}
+func agentAddressAllowed(ip net.IP, useTLS bool) bool {
+	if ip == nil { return false }
+	return useTLS || ip.IsPrivate() || ip.IsLoopback()
 }
 func flattenEngineClients(inbounds []json.RawMessage, onlineEmails []string, lastOnlineByEmail map[string]int64, onlineKnown bool) []map[string]any {
 	rows:=make([]map[string]any,0)
