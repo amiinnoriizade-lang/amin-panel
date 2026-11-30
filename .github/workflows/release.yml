@@ -58,6 +58,27 @@ jobs:
           test -x ../../dist/amin-vpn-engine
           ../../dist/amin-vpn-engine -v
           sha256sum ../../dist/amin-vpn-engine > ../../dist/amin-vpn-engine.sha256
+      - name: Smoke-test private engine provisioning
+        working-directory: .
+        run: |
+          DB="$RUNNER_TEMP/amin-engine-smoke/db"
+          BIN="$RUNNER_TEMP/amin-engine-smoke/bin"
+          LOG="$RUNNER_TEMP/amin-engine-smoke/logs"
+          mkdir -p "$DB" "$BIN" "$LOG"
+          sudo env VPNUI_DB_FOLDER="$DB" VPNUI_BIN_FOLDER="$BIN" VPNUI_LOG_FOLDER="$LOG" dist/amin-vpn-engine --random > "$RUNNER_TEMP/amin-engine-random.out" 2>&1
+          sudo env VPNUI_DB_FOLDER="$DB" VPNUI_BIN_FOLDER="$BIN" VPNUI_LOG_FOLDER="$LOG" dist/amin-vpn-engine setting --listenIP 127.0.0.1
+          sudo env VPNUI_DB_FOLDER="$DB" VPNUI_BIN_FOLDER="$BIN" VPNUI_LOG_FOLDER="$LOG" dist/amin-vpn-engine info --json > "$RUNNER_TEMP/amin-engine-info.json"
+          python3 - "$RUNNER_TEMP/amin-engine-info.json" "$RUNNER_TEMP/amin-engine-random.out" <<'PY'
+          import json, re, sys
+          info = json.load(open(sys.argv[1], encoding="utf-8"))
+          generated = open(sys.argv[2], encoding="utf-8").read()
+          assert info.get("listenIP") == "127.0.0.1", info
+          assert isinstance(info.get("port"), int) and 1 <= info["port"] <= 65535, info
+          assert info.get("username"), info
+          assert info.get("webBasePath", "").startswith("/"), info
+          assert re.search(r"^\\s*Password:\\s*\\S+", generated, re.M), "engine did not print a generated admin password"
+          print("Engine provisioning smoke test passed: randomized credentials, private bind and API endpoint metadata verified.")
+          PY
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.2'
