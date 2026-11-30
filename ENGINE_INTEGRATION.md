@@ -25,13 +25,7 @@ The inbound editor preloads verified minimal defaults for VLESS, VMess, Trojan, 
 
 The client page samples engine traffic counters every five seconds and estimates upload/download rates from deltas. This is not packet-level telemetry, and AminUI's online/last-online APIs are email-based rather than a verified per-protocol membership session feed.
 
-Configure the panel service in the root-managed, service-readable file `/etc/amin-panel/engine.env` (created empty by the installer), then restart `amin-panel.service` with systemd. The file is not overwritten on upgrades. Set these values:
-
-- `AMIN_ENGINE_BASE_URL` — engine base URL including its configured base path (for example `http://127.0.0.1:2053/panel`).
-- `AMIN_ENGINE_USERNAME`
-- `AMIN_ENGINE_PASSWORD`
-
-The engine's built-in panel API is appended beneath that base path. The release bundle now includes the pinned AminUI executable. The installer initializes its private database, randomizes the engine's administrator credentials, binds the internal web listener to `127.0.0.1`, and writes this URL and credentials into `/etc/amin-panel/engine.env`. The `amin-panel-engine.service` unit runs the engine as root because its VPN daemons manage host networking. The AMIN PANEL control plane runs as the dedicated unprivileged `amin-panel` user. Plain HTTP is accepted only for loopback engine connections. If the engine is not configured, panel engine routes return `503`; they do not create pretend active inbounds or clients.
+The release bundle includes the pinned AminUI executable. The installer initializes its private database, randomizes the engine administrator credentials, binds the internal web listener to `127.0.0.1`, and writes the base URL and credentials into the root-managed, service-readable file `/etc/amin-panel/engine.env`. This file is preserved on upgrades. The `amin-panel-engine.service` unit runs the engine as root because its VPN daemons manage host networking; the AMIN PANEL control plane runs as the dedicated unprivileged `amin-panel` user. Plain HTTP is accepted only for loopback engine connections. If engine configuration is absent or invalid, panel engine routes return `503`; they do not create pretend active inbounds or clients.
 
 ## Node agent scope
 
@@ -41,7 +35,7 @@ Node records can be registered as metadata and checked through a read-only `/hea
 
 The AMIN PANEL web service runs unprivileged; the bundled AminUI engine has its own root-owned systemd service. The installer backs up the panel binary, engine binary, web assets and both units before replacement. The engine database and logs are isolated under `/var/lib/amin-panel/engine` and `/var/log/amin-panel/engine`.
 
-Before production, implement a root-owned, narrow engine service/socket; securely provision engine credentials; add authenticated node enrollment and heartbeat; bind panel objects to engine objects; add protocol-specific configuration validation; and pass real connection, accounting, quota, expiry, revocation, clean-install, upgrade and rollback tests.
+Before production, complete authenticated node enrollment and heartbeats; bind local and remote node objects to engine objects; add protocol-specific configuration validation; harden the privileged engine service boundary; and pass real connection, accounting, quota, expiry, revocation, clean-install, upgrade and rollback tests.
 
 ## Build the engine (release workflow)
 
