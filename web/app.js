@@ -673,7 +673,7 @@ function openForm(kind){
   const applyProtocol=protocol=>{
    const name=form.elements.name?.value||"",port=form.elements.port?.value||"",listen=form.elements.listen?.value||"";
    form.innerHTML=inboundProtocolFields(protocol)+'<button class="primary" type="submit">ساخت اینباند واقعی</button>';
-   form.elements.protocol.value=protocol;form.elements.name.value=name;form.elements.port.value=port;form.elements.listen.value=listen;
+   form.elements.protocol.value=protocol;form.elements.name.value=name;form.elements.port.value=port||({l2tp:1701,openvpn:1194}[protocol]||"");form.elements.listen.value=listen;
    const d=inboundDefaults(protocol);
    if(form.elements.ipsecPsk)form.elements.ipsecPsk.value=d.settings.ipsecPsk;
    if(form.elements.settings)form.elements.settings.value=JSON.stringify(d.settings,null,2);
