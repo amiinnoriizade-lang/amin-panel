@@ -59,12 +59,14 @@ jobs:
           test -x ../../dist/amin-vpn-engine
           ../../dist/amin-vpn-engine -v
           sha256sum ../../dist/amin-vpn-engine > ../../dist/amin-vpn-engine.sha256
-      - name: Build and test bundled remote node agent
-        working-directory: engine/amin-vpn-engine/node-agent
+      - name: Build and test standalone remote node agent
+        working-directory: remote-node
         run: |
           go test ./...
-          go build -trimpath -ldflags "-s -w" -o ../../../dist/amin-node-agent ./cmd/amin-node-agent
-          test -x ../../../dist/amin-node-agent
+          mkdir -p ../dist
+          go build -trimpath -ldflags "-s -w" -o ../dist/amin-node-agent .
+          test -x ../dist/amin-node-agent
+          ../dist/amin-node-agent --version || test $? -eq 1
       - name: Smoke-test private engine provisioning
         working-directory: .
         run: |
