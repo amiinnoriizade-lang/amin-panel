@@ -74,13 +74,17 @@ func (*setupError)Error()string{return "setup complete"}
 
 func (a *authManager) login(w http.ResponseWriter,r *http.Request){
 	if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	ip:=remoteIP(r)
+	now:=time.Now()
+	if !a.loginAllowed(ip,now){w.Header().Set("Retry-After",strconv.Itoa(int(loginWindowDuration.Seconds())));writeJSON(w,http.StatusTooManyRequests,response{"error":"too many failed login attempts; try again in five minutes"});return}
 	var in struct{Username string `json:"username"`;Password string `json:"password"`}
 	if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid request"});return}
 	admin:=a.db.Snapshot().Admin
 	if admin==nil{writeJSON(w,http.StatusPreconditionRequired,response{"error":"initial setup required"});return}
 	got:=pbkdf2([]byte(in.Password),[]byte(admin.Salt),210000)
 	want,_:=hex.DecodeString(admin.PasswordHash)
-	if in.Username!=admin.Username||subtle.ConstantTimeCompare(got,want)!=1{writeJSON(w,http.StatusUnauthorized,response{"error":"invalid credentials"});return}
+	if in.Username!=admin.Username||subtle.ConstantTimeCompare(got,want)!=1{a.recordLoginFailure(ip,now);writeJSON(w,http.StatusUnauthorized,response{"error":"invalid credentials"});return}
+	a.clearLoginFailures(ip)
 	a.issue(w,in.Username);writeJSON(w,http.StatusOK,response{"ok":true,"username":in.Username})
 }
 func (a *authManager) issue(w http.ResponseWriter,username string){
