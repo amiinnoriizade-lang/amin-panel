@@ -10,7 +10,7 @@ import (
 )
 
 type Admin struct { Username string `json:"username"`; Salt string `json:"salt"`; PasswordHash string `json:"passwordHash"` }
-type Node struct { ID string `json:"id"`; Name string `json:"name"`; Address string `json:"address"`; AgentAddress string `json:"agentAddress,omitempty"`; AgentPort int `json:"agentPort"`; AgentTLS bool `json:"agentTLS,omitempty"`; Status string `json:"status"`; AgentVersion string `json:"agentVersion,omitempty"`; LastSeen *time.Time `json:"lastSeen,omitempty"`; LastError string `json:"lastError,omitempty"`; CreatedAt time.Time `json:"createdAt"` }
+type Node struct { ID string `json:"id"`; Name string `json:"name"`; Address string `json:"address"`; AgentAddress string `json:"agentAddress,omitempty"`; AgentPort int `json:"agentPort"`; AgentTLS bool `json:"agentTLS,omitempty"`; AgentTokenEncrypted string `json:"agentTokenEncrypted,omitempty"`; Status string `json:"status"`; AgentVersion string `json:"agentVersion,omitempty"`; LastSeen *time.Time `json:"lastSeen,omitempty"`; LastError string `json:"lastError,omitempty"`; CreatedAt time.Time `json:"createdAt"` }
 type Inbound struct { ID string `json:"id"`; NodeID string `json:"nodeId"`; Name string `json:"name"`; Protocol string `json:"protocol"`; Port int `json:"port"`; Status string `json:"status"`; CreatedAt time.Time `json:"createdAt"` }
 type Client struct { ID string `json:"id"`; InboundID string `json:"inboundId"`; Username string `json:"username"`; Enabled bool `json:"enabled"`; CreatedAt time.Time `json:"createdAt"` }
 type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"nodes"`; Inbounds []Inbound `json:"inbounds"`; Clients []Client `json:"clients"` }
