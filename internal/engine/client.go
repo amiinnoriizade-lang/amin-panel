@@ -120,6 +120,39 @@ func (c *Client) AddInbound(in InboundInput)(json.RawMessage,error){
 	form.Set("settings",string(in.Settings));form.Set("streamSettings",string(in.StreamSettings));form.Set("sniffing",string(in.Sniffing))
 	return c.request(http.MethodPost,"/panel/api/inbounds/add",form)
 }
+func (c *Client) UpdateInbound(id int, in InboundInput) (json.RawMessage,error) {
+	if id<=0{return nil,errors.New("invalid inbound id")}
+	if len(strings.TrimSpace(in.Name))<2||in.Port<1||in.Port>65535{return nil,errors.New("invalid inbound name or port")}
+	if !validProtocol(in.Protocol){return nil,errors.New("unsupported protocol")}
+	if len(in.Settings)==0{in.Settings=json.RawMessage("{}")}
+	if in.Protocol=="l2tp-raw"||in.Protocol=="l2tp-ipsec"{
+		var settings map[string]any
+		if err:=json.Unmarshal(in.Settings,&settings);err!=nil{return nil,errors.New("settings must be valid JSON")}
+		if settings==nil{settings=map[string]any{}}
+		settings["allowRaw"]=in.Protocol=="l2tp-raw"
+		in.Protocol="l2tp"
+		in.Settings,_=json.Marshal(settings)
+	}
+	if in.Protocol=="amneziawg"{in.Protocol="awg"}
+	if in.Protocol=="hysteria2"{in.Protocol="hysteria"}
+	if in.Protocol=="hysteria"{
+		var settings map[string]any
+		if err:=json.Unmarshal(in.Settings,&settings);err!=nil{return nil,errors.New("settings must be valid JSON")}
+		if settings==nil{settings=map[string]any{}}
+		if _,ok:=settings["version"];!ok{settings["version"]=2}
+		if _,ok:=settings["clients"];!ok{settings["clients"]=[]any{}}
+		in.Settings,_=json.Marshal(settings)
+	}
+	if len(in.StreamSettings)==0{in.StreamSettings=json.RawMessage("{}")}
+	if len(in.Sniffing)==0{in.Sniffing=json.RawMessage("{}")}
+	for _,b:=range [][]byte{in.Settings,in.StreamSettings,in.Sniffing}{if !json.Valid(b){return nil,errors.New("settings must be valid JSON")}}
+	form:=url.Values{}
+	form.Set("id",strconv.Itoa(id));form.Set("remark",in.Name);form.Set("enable",strconv.FormatBool(in.Enabled))
+	form.Set("listen",in.Listen);form.Set("port",strconv.Itoa(in.Port));form.Set("protocol",in.Protocol)
+	form.Set("settings",string(in.Settings));form.Set("streamSettings",string(in.StreamSettings));form.Set("sniffing",string(in.Sniffing))
+	return c.request(http.MethodPost,fmt.Sprintf("/panel/api/inbounds/update/%d",id),form)
+}
+
 func (c *Client) OnlineClients() ([]string, error) {
 	raw, err := c.request(http.MethodPost, "/panel/api/inbounds/onlines", url.Values{})
 	if err != nil { return nil, err }
