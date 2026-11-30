@@ -81,6 +81,7 @@ func TestClientLifecycleUsesRealEngineRoutes(t *testing.T){
 		if r.URL.Path=="/panel/panel/api/inbounds/updateClient/alice"{
 			if err:=r.ParseForm();err!=nil{t.Error(err)}
 			if r.Form.Get("id")!="3"{t.Errorf("unexpected update inbound id: %s",r.Form.Get("id"))}
+			if r.Form.Get("protocol")!="vless"{t.Errorf("missing update protocol: %s",r.Form.Get("protocol"))}
 			_,_=w.Write([]byte(`{"success":true,"obj":null}`));return
 		}
 		if r.URL.Path=="/panel/panel/api/inbounds/3/delClient/alice"{_,_=w.Write([]byte(`{"success":true,"obj":3}`));return}
