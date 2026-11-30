@@ -53,6 +53,21 @@ function openForm(kind){
   html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<label class="field">تنظیمات اختصاصی پروتکل (JSON)<textarea name="settings" rows="5">{}</textarea></label>';
  }
  $("data-form").innerHTML=html+'<button class="primary" type="submit">ذخیره اطلاعات</button>';
+ if(kind==="clients"){
+  const picker=$("data-form").querySelector('[name="inboundId"]');
+  const editor=$("data-form").querySelector('[name="settings"]');
+  const template=()=>{
+   const selected=inbounds.find(x=>Number(x.id)===Number(picker.value));
+   const protocol=selected?.protocol||"vless";
+   const client={email:"username",enable:true,totalGB:0,expiryTime:0,limitIp:0};
+   if(["l2tp","pptp","openvpn","openconnect","sstp","ikev2"].includes(protocol)){client.id="username";client.password="CHANGE_ME";}
+   else if(["trojan","anytls","naive"].includes(protocol)){client.password="CHANGE_ME";}
+   else if(protocol==="shadowsocks"){client.method="chacha20-ietf-poly1305";client.password="CHANGE_ME";}
+   else{client.id="UUID_OR_CLIENT_ID";}
+   editor.value=JSON.stringify({clients:[client]},null,2);
+  };
+  picker.addEventListener("change",template);template();
+ }
  $("modal").classList.remove("hidden");
  $("data-form").onsubmit=async e=>{
   e.preventDefault();
