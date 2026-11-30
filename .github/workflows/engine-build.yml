@@ -22,6 +22,8 @@ jobs:
           git -C engine/amin-vpn-engine submodule sync --recursive
           git -C engine/amin-vpn-engine submodule update --init --recursive
           git -C engine/amin-vpn-engine submodule status --recursive
+          git -C engine/amin-vpn-engine submodule update --init --recursive third_party/Xray-core third_party/telemt
+          git -C engine/amin-vpn-engine submodule status --recursive
       - name: Verify pinned engine source
         run: |
           test -f engine/amin-vpn-engine/go.mod
@@ -29,7 +31,7 @@ jobs:
           git -C engine/amin-vpn-engine rev-parse HEAD
       - name: Build embedded VPN daemons and Xray core
         working-directory: engine/amin-vpn-engine
-        run: bash ./build.sh --geo-lean
+        run: bash ./build.sh --geo-lean --skip-submodules
       - name: Compile real VPN engine
         working-directory: engine/amin-vpn-engine
         run: |
