@@ -3,10 +3,34 @@ set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# A one-command public installer downloads the matching, self-contained release
+# bundle. Running from a source checkout with locally built binaries skips this.
+if [[ ! -x "$ROOT/amin-panel" && ! -x "$ROOT/dist/amin-panel" && "${AMIN_INSTALL_BUNDLE:-0}" != "1" ]]; then
+  command -v curl >/dev/null 2>&1 || { apt-get update -y && apt-get install -y curl; }
+  case "$(uname -m)" in
+    x86_64|amd64) ARCH=amd64 ;;
+    aarch64|arm64) echo "ARM64 release bundle is not published yet." >&2; exit 1 ;;
+    *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+  esac
+  TMP="$(mktemp -d)"
+  trap 'rm -rf "$TMP"' EXIT
+  URL="https://github.com/amiinnoriizade-lang/amin-panel/releases/latest/download/amin-panel-linux-${ARCH}.tar.gz"
+  echo "Downloading the standalone AMIN PANEL + AminUI engine bundle..."
+  curl -fL --retry 3 "$URL" -o "$TMP/amin-panel.tar.gz"
+  tar -xzf "$TMP/amin-panel.tar.gz" -C "$TMP"
+  BUNDLE="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -name 'amin-panel-*' -print -quit)"
+  [[ -n "$BUNDLE" && -x "$BUNDLE/amin-panel" && -x "$BUNDLE/engine/amin-vpn-engine" ]] || { echo "Invalid release bundle: panel or VPN engine missing." >&2; exit 1; }
+  exec env AMIN_INSTALL_BUNDLE=1 bash "$BUNDLE/install.sh"
+fi
 BIN="$ROOT/amin-panel"
 if [[ ! -x "$BIN" ]]; then BIN="$ROOT/dist/amin-panel"; fi
 if [[ ! -x "$BIN" ]]; then
   echo "Missing dist/amin-panel. Build first with: make build"
+  exit 1
+fi
+ENGINE_BIN="$ROOT/engine/amin-vpn-engine"
+if [[ ! -x "$ENGINE_BIN" ]]; then
+  echo "Missing bundled engine/amin-vpn-engine. This installer requires the standalone release bundle."
   exit 1
 fi
 if [[ ! -d "$ROOT/web" ]]; then echo "Missing web/ assets"; exit 1; fi
@@ -14,21 +38,31 @@ if [[ ! -d "$ROOT/web" ]]; then echo "Missing web/ assets"; exit 1; fi
 id amin-panel >/dev/null 2>&1 || useradd --system --home-dir /var/lib/amin-panel --create-home --shell /usr/sbin/nologin amin-panel
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 BACKUP_DIR="/var/backups/amin-panel/$STAMP"
-HAD_BIN=0; HAD_WEB=0; HAD_UNIT=0; WAS_ACTIVE=0; WAS_ENABLED=0
+HAD_BIN=0; HAD_WEB=0; HAD_UNIT=0; HAD_ENGINE=0; HAD_ENGINE_UNIT=0; WAS_ACTIVE=0; WAS_ENABLED=0; ENGINE_WAS_ACTIVE=0; ENGINE_WAS_ENABLED=0
 [[ ! -e /opt/amin-panel/amin-panel ]] || HAD_BIN=1
 [[ ! -d /opt/amin-panel/web ]] || HAD_WEB=1
 [[ ! -e /etc/systemd/system/amin-panel.service ]] || HAD_UNIT=1
+[[ ! -e /opt/amin-panel/engine/amin-vpn-engine ]] || HAD_ENGINE=1
+[[ ! -e /etc/systemd/system/amin-panel-engine.service ]] || HAD_ENGINE_UNIT=1
 systemctl is-active --quiet amin-panel.service && WAS_ACTIVE=1 || true
 systemctl is-enabled --quiet amin-panel.service && WAS_ENABLED=1 || true
+systemctl is-active --quiet amin-panel-engine.service && ENGINE_WAS_ACTIVE=1 || true
+systemctl is-enabled --quiet amin-panel-engine.service && ENGINE_WAS_ENABLED=1 || true
 if [[ $HAD_BIN -eq 1 || $HAD_WEB -eq 1 || $HAD_UNIT -eq 1 ]]; then
   install -d -o root -g root -m 0700 "$BACKUP_DIR"
   [[ ! -e /opt/amin-panel/amin-panel ]] || cp -a /opt/amin-panel/amin-panel "$BACKUP_DIR/amin-panel"
   [[ ! -d /opt/amin-panel/web ]] || cp -a /opt/amin-panel/web "$BACKUP_DIR/web"
   [[ ! -e /etc/systemd/system/amin-panel.service ]] || cp -a /etc/systemd/system/amin-panel.service "$BACKUP_DIR/amin-panel.service"
+  [[ ! -e /opt/amin-panel/engine/amin-vpn-engine ]] || { install -d "$BACKUP_DIR/engine"; cp -a /opt/amin-panel/engine/amin-vpn-engine "$BACKUP_DIR/engine/amin-vpn-engine"; }
+  [[ ! -e /etc/systemd/system/amin-panel-engine.service ]] || cp -a /etc/systemd/system/amin-panel-engine.service "$BACKUP_DIR/amin-panel-engine.service"
   echo "Previous installation backed up to: $BACKUP_DIR"
 fi
 
 install -d -o root -g root -m 0755 /opt/amin-panel
+install -d -o root -g root -m 0755 /opt/amin-panel/engine
+install -d -o root -g root -m 0750 /var/lib/amin-panel/engine
+install -d -o root -g root -m 0750 /var/lib/amin-panel/engine/bin
+install -d -o root -g root -m 0750 /var/log/amin-panel/engine
 install -d -o root -g amin-panel -m 0750 /etc/amin-panel
 if [[ ! -e /etc/amin-panel/engine.env ]]; then
   install -o root -g amin-panel -m 0640 /dev/null /etc/amin-panel/engine.env
@@ -38,36 +72,85 @@ else
 fi
 install -d -o amin-panel -g amin-panel -m 0750 /var/lib/amin-panel
 install -o root -g root -m 0755 "$BIN" /opt/amin-panel/amin-panel
+install -o root -g root -m 0755 "$ENGINE_BIN" /opt/amin-panel/engine/amin-vpn-engine
 rm -rf /opt/amin-panel/web
 cp -a "$ROOT/web" /opt/amin-panel/web
 chown -R root:root /opt/amin-panel
 install -o root -g root -m 0644 "$ROOT/systemd/amin-panel.service" /etc/systemd/system/amin-panel.service
+install -o root -g root -m 0644 "$ROOT/systemd/amin-panel-engine.service" /etc/systemd/system/amin-panel-engine.service
+
+# Provision the bundled AminUI engine on first install. Its own admin API is
+# bound to loopback only; the AMIN PANEL talks to it through a private session.
+ENGINE_DB="/var/lib/amin-panel/engine/vpn-ui.db"
+if ! grep -q '^AMIN_ENGINE_PASSWORD=.' /etc/amin-panel/engine.env 2>/dev/null; then
+  export VPNUI_DB_FOLDER=/var/lib/amin-panel/engine
+  export VPNUI_BIN_FOLDER=/var/lib/amin-panel/engine/bin
+  export VPNUI_LOG_FOLDER=/var/log/amin-panel/engine
+  RANDOM_OUTPUT="$(/opt/amin-panel/engine/amin-vpn-engine --random 2>&1)" || { echo "$RANDOM_OUTPUT" >&2; echo "Could not initialize bundled VPN engine." >&2; exit 1; }
+  ENGINE_PASSWORD="$(printf '%s\n' "$RANDOM_OUTPUT" | sed -n 's/^[[:space:]]*Password:[[:space:]]*//p' | tail -n1)"
+  [[ -n "$ENGINE_PASSWORD" ]] || { echo "$RANDOM_OUTPUT" >&2; echo "Could not read generated engine password." >&2; exit 1; }
+  python3 - "$ENGINE_DB" <<'PY'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+row = db.execute("SELECT value FROM settings WHERE key='webListen'").fetchone()
+if row:
+    db.execute("UPDATE settings SET value='127.0.0.1' WHERE key='webListen'")
+else:
+    db.execute("INSERT INTO settings(key,value) VALUES('webListen','127.0.0.1')")
+db.commit()
+db.close()
+PY
+  ENGINE_INFO="$(/opt/amin-panel/engine/amin-vpn-engine info --json)"
+  ENGINE_USERNAME="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin)["username"])')"
+  ENGINE_PORT="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin)["port"])')"
+  ENGINE_PATH="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("webBasePath","/"))')"
+  [[ "$ENGINE_PATH" == /* ]] || ENGINE_PATH="/$ENGINE_PATH"
+  ENGINE_BASE="http://127.0.0.1:${ENGINE_PORT}${ENGINE_PATH}"
+  umask 077
+  cat > /etc/amin-panel/engine.env <<EOF
+AMIN_ENGINE_BASE_URL=${ENGINE_BASE}
+AMIN_ENGINE_USERNAME=${ENGINE_USERNAME}
+AMIN_ENGINE_PASSWORD=${ENGINE_PASSWORD}
+EOF
+  chown root:amin-panel /etc/amin-panel/engine.env
+  chmod 0640 /etc/amin-panel/engine.env
+fi
+
 systemctl daemon-reload
-systemctl enable amin-panel.service
+systemctl enable amin-panel-engine.service amin-panel.service
+systemctl start amin-panel-engine.service
+
 START_OK=0
+if [[ $ENGINE_WAS_ACTIVE -eq 1 ]]; then systemctl restart amin-panel-engine.service || true; else systemctl start amin-panel-engine.service || true; fi
 if [[ $WAS_ACTIVE -eq 1 ]]; then
   systemctl restart amin-panel.service && START_OK=1 || true
 else
   systemctl start amin-panel.service && START_OK=1 || true
 fi
 
-if [[ $START_OK -ne 1 ]] || ! systemctl is-active --quiet amin-panel.service; then
+if [[ $START_OK -ne 1 ]] || ! systemctl is-active --quiet amin-panel.service || ! systemctl is-active --quiet amin-panel-engine.service; then
   echo "New panel failed to start; restoring the previous installation." >&2
   systemctl stop amin-panel.service >/dev/null 2>&1 || true
+  systemctl stop amin-panel-engine.service >/dev/null 2>&1 || true
   if [[ -d "$BACKUP_DIR" ]]; then
     if [[ $HAD_BIN -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel" /opt/amin-panel/amin-panel; else rm -f /opt/amin-panel/amin-panel; fi
     if [[ $HAD_WEB -eq 1 ]]; then rm -rf /opt/amin-panel/web; cp -a "$BACKUP_DIR/web" /opt/amin-panel/web; else rm -rf /opt/amin-panel/web; fi
     if [[ $HAD_UNIT -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel.service" /etc/systemd/system/amin-panel.service; else rm -f /etc/systemd/system/amin-panel.service; fi
+    if [[ $HAD_ENGINE -eq 1 ]]; then cp -a "$BACKUP_DIR/engine/amin-vpn-engine" /opt/amin-panel/engine/amin-vpn-engine; else rm -f /opt/amin-panel/engine/amin-vpn-engine; fi
+    if [[ $HAD_ENGINE_UNIT -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel-engine.service" /etc/systemd/system/amin-panel-engine.service; else rm -f /etc/systemd/system/amin-panel-engine.service; fi
   else
-    rm -f /opt/amin-panel/amin-panel /etc/systemd/system/amin-panel.service
+    rm -f /opt/amin-panel/amin-panel /opt/amin-panel/engine/amin-vpn-engine /etc/systemd/system/amin-panel.service /etc/systemd/system/amin-panel-engine.service
     rm -rf /opt/amin-panel/web
   fi
   systemctl daemon-reload
+  if [[ $HAD_ENGINE_UNIT -eq 1 && $ENGINE_WAS_ENABLED -eq 1 ]]; then systemctl enable amin-panel-engine.service >/dev/null 2>&1 || true; else systemctl disable amin-panel-engine.service >/dev/null 2>&1 || true; fi
+  if [[ $HAD_ENGINE_UNIT -eq 1 && $ENGINE_WAS_ACTIVE -eq 1 ]]; then systemctl start amin-panel-engine.service || true; fi
   if [[ $HAD_UNIT -eq 1 && $WAS_ENABLED -eq 1 ]]; then systemctl enable amin-panel.service >/dev/null 2>&1 || true; else systemctl disable amin-panel.service >/dev/null 2>&1 || true; fi
   if [[ $HAD_UNIT -eq 1 && $WAS_ACTIVE -eq 1 ]]; then systemctl start amin-panel.service || true; fi
   echo "Rollback attempted. Previous files: $BACKUP_DIR" >&2
   exit 1
 fi
 
+systemctl --no-pager --full status amin-panel-engine.service
 systemctl --no-pager --full status amin-panel.service
-echo "AMIN PANEL installed. Reverse-proxy http://127.0.0.1:8090 with TLS before public exposure."
+echo "AMIN PANEL installed independently with its bundled AminUI VPN engine. Reverse-proxy http://127.0.0.1:8090 with TLS before public exposure."
