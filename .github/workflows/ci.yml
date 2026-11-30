@@ -19,9 +19,10 @@ jobs:
       - run: bash -n remote-node/install-node-agent.sh
       - name: Validate systemd unit syntax
         run: |
-          sudo install -d /opt/amin-panel/engine
+          sudo install -d /opt/amin-panel/engine /opt/amin-node-agent
           sudo install -m 0755 /usr/bin/true /opt/amin-panel/amin-panel
           sudo install -m 0755 /usr/bin/true /opt/amin-panel/engine/amin-vpn-engine
+          sudo install -m 0755 /usr/bin/true /opt/amin-node-agent/amin-node-agent
           systemd-analyze verify systemd/amin-panel.service systemd/amin-panel-engine.service remote-node/amin-node-agent.service
       - run: go test ./...
       - run: go vet ./...
