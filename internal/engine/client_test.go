@@ -45,14 +45,14 @@ func TestAddInboundValidatesProtocolAndJSON(t *testing.T){
 
 func TestRawL2TPMapsToEngineL2TPSettings(t *testing.T){
 	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(\`{"success":true}\`));return}
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
 		if r.URL.Path!="/panel/panel/api/inbounds/add"{http.NotFound(w,r);return}
 		if err:=r.ParseForm();err!=nil{t.Error(err)}
 		if r.Form.Get("protocol")!="l2tp"{t.Errorf("protocol sent as %q",r.Form.Get("protocol"))}
 		var settings map[string]any
 		if err:=json.Unmarshal([]byte(r.Form.Get("settings")),&settings);err!=nil{t.Error(err)}
 		if settings["allowRaw"]!=true{t.Errorf("expected allowRaw=true, got %#v",settings["allowRaw"])}
-		_,_=w.Write([]byte(\`{"success":true,"obj":{"id":12,"protocol":"l2tp"}}\`))
+		_,_=w.Write([]byte(`{"success":true,"obj":{"id":12,"protocol":"l2tp"}}`))
 	}))
 	defer s.Close()
 	t.Setenv("AMIN_ENGINE_BASE_URL",s.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
@@ -64,24 +64,24 @@ func TestRawL2TPMapsToEngineL2TPSettings(t *testing.T){
 
 func TestClientLifecycleUsesRealEngineRoutes(t *testing.T){
 	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(\`{"success":true}\`));return}
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
 		if r.URL.Path=="/panel/panel/api/clients/list"{
 			if r.URL.Query().Get("page")!="1"||r.URL.Query().Get("size")!="100"{t.Errorf("unexpected list query: %s",r.URL.RawQuery)}
-			_,_=w.Write([]byte(\`{"success":true,"obj":{"total":0,"list":[]}}\`));return
+			_,_=w.Write([]byte(`{"success":true,"obj":{"total":0,"list":[]}}`));return
 		}
 		if r.URL.Path=="/panel/panel/api/inbounds/addClient"{
 			if err:=r.ParseForm();err!=nil{t.Error(err)}
 			if r.Form.Get("id")!="3"{t.Errorf("unexpected inbound id: %s",r.Form.Get("id"))}
-			_,_=w.Write([]byte(\`{"success":true,"obj":null}\`));return
+			_,_=w.Write([]byte(`{"success":true,"obj":null}`));return
 		}
-		if r.URL.Path=="/panel/panel/api/inbounds/3/delClient/alice"{_,_=w.Write([]byte(\`{"success":true,"obj":3}\`));return}
+		if r.URL.Path=="/panel/panel/api/inbounds/3/delClient/alice"{_,_=w.Write([]byte(`{"success":true,"obj":3}`));return}
 		http.NotFound(w,r)
 	}))
 	defer s.Close()
 	t.Setenv("AMIN_ENGINE_BASE_URL",s.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
 	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
 	if _,err=c.ListClients(1,100);err!=nil{t.Fatal(err)}
-	settings:=json.RawMessage(\`{"clients":[{"id":"alice","email":"alice@example.test","enable":true}]}\`)
+	settings:=json.RawMessage(`{"clients":[{"id":"alice","email":"alice@example.test","enable":true}]}`)
 	if _,err=c.AddClient(3,settings);err!=nil{t.Fatal(err)}
 	if _,err=c.DeleteClient(3,"alice");err!=nil{t.Fatal(err)}
 }
