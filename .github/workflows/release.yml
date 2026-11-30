@@ -112,7 +112,7 @@ jobs:
           cp -a remote-node/install-node-agent.sh remote-node/amin-node-agent.service remote-node/README.md "dist/${PKG}/remote-node/"
           cp README.md LICENSE "dist/${PKG}/"
           tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
-          sha256sum dist/amin-panel-linux-amd64.tar.gz > dist/SHA256SUMS
+          (cd dist && sha256sum amin-panel-linux-amd64.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: amin-panel-standalone-linux-amd64
