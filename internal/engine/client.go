@@ -74,6 +74,10 @@ func (c *Client) request(method,path string,form url.Values)(json.RawMessage,err
 	if !out.Success{return nil,fmt.Errorf("engine rejected operation: %s",out.Msg)}
 	return out.Obj,nil
 }
+func (c *Client) GenerateOpenVPNCertificates() (json.RawMessage,error) {
+	return c.request(http.MethodPost,"/panel/api/inbounds/generate-openvpn-certs",url.Values{})
+}
+
 func (c *Client) ListInbounds()([]json.RawMessage,error){
 	raw,err:=c.request(http.MethodGet,"/panel/api/inbounds/list",nil);if err!=nil{return nil,err}
 	var rows []json.RawMessage;if len(raw)==0||string(raw)=="null"{return []json.RawMessage{},nil}
