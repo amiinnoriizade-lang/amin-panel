@@ -12,11 +12,11 @@ The product target includes PPTP, L2TP RAW, L2TP/IPsec, OpenVPN, OpenConnect, SS
 - [ ] Persistent database, migrations, audit log and backup/restore
 
 ## Control plane
-- [ ] Node enrollment with one-time credentials and mutual authentication
-- [ ] Heartbeat, health, version negotiation, retry and idempotency
-- [ ] Inbound CRUD initiated from AMIN PANEL
-- [ ] Client CRUD from a selected inbound, including protocol-native identity models
-- [ ] Quota, expiry, enable/disable, online state and live traffic
+- [ ] Node enrollment with one-time credentials and mutual authentication (current node records are local metadata only)
+- [ ] Heartbeat, health, version negotiation, retry and idempotency for remote agents
+- [x] Xray/AminUI-backed inbound list/create/delete through authenticated engine API
+- [x] Client list/create/update/delete from a selected inbound with protocol-aware identities and quota/expiry fields
+- [x] Client quota/expiry/enable fields and Xray online/last-seen lookup surfaced in the panel (protocol coverage still requires E2E verification)\n- [ ] Live speed refresh, membership-level online state, and traffic polling
 - [ ] Role-based access and audit trail
 
 ## Protocol adapter acceptance
@@ -24,18 +24,18 @@ Every adapter must implement dependency/capability checks, install/check, config
 
 | Protocol | Adapter status |
 |---|---|
-| PPTP | Not implemented |
-| L2TP RAW | Not implemented |
-| L2TP/IPsec | Not implemented |
-| OpenVPN | Not implemented |
-| OpenConnect | Not implemented |
-| SSTP | Not implemented |
-| IKEv2 | Not implemented |
-| WireGuard | Not implemented |
-| AmneziaWG | Not implemented |
-| GRE | Not implemented |
-| MTProto Proxy | Not implemented |
-| SSH | Not implemented |
+| PPTP | Engine API wired; install/E2E acceptance pending |
+| L2TP RAW | Engine API mapping wired; install/E2E acceptance pending |
+| L2TP/IPsec | Engine API mapping wired; install/E2E acceptance pending |
+| OpenVPN | Engine API wired; install/E2E acceptance pending |
+| OpenConnect | Engine API wired; install/E2E acceptance pending |
+| SSTP | Engine API wired; install/E2E acceptance pending |
+| IKEv2 | Engine API wired; install/E2E acceptance pending |
+| WireGuard | Engine API wired; install/E2E acceptance pending |
+| AmneziaWG | Engine API alias wired; install/E2E acceptance pending |
+| GRE | Engine API wired; install/E2E acceptance pending |
+| MTProto Proxy | Engine API wired; install/E2E acceptance pending |
+| SSH | Engine API wired; install/E2E acceptance pending |
 
 ## Release hardening
 - [ ] HTTPS deployment, CSRF/origin policy and rate limiting
