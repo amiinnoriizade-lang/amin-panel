@@ -215,3 +215,26 @@ func TestHysteria2AliasMapsToAminUIHysteriaV2(t *testing.T) {
 	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
 	if _,err=c.AddInbound(InboundInput{Name:"hysteria2",Protocol:"hysteria2",Port:443,Enabled:true});err!=nil{t.Fatal(err)}
 }
+
+
+func TestUpdateInboundUsesAminUIUpdateRouteAndPreservesTypedFields(t *testing.T) {
+	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path!="/panel/panel/api/inbounds/update/17"{http.NotFound(w,r);return}
+		if r.Method!=http.MethodPost{t.Errorf("method=%s",r.Method)}
+		if err:=r.ParseForm();err!=nil{t.Fatal(err)}
+		if r.Form.Get("id")!="17"||r.Form.Get("remark")!="edited-vless"||r.Form.Get("enable")!="true"||r.Form.Get("protocol")!="vless"||r.Form.Get("port")!="8443"{
+			t.Errorf("unexpected update form: %#v",r.Form)
+		}
+		var settings map[string]any
+		if err:=json.Unmarshal([]byte(r.Form.Get("settings")),&settings);err!=nil{t.Fatal(err)}
+		if settings["decryption"]!="none"{t.Errorf("settings=%#v",settings)}
+		_,_=w.Write([]byte(`{"success":true,"obj":{"id":17,"remark":"edited-vless"}}`))
+	}))
+	defer s.Close()
+	t.Setenv("AMIN_ENGINE_BASE_URL",s.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
+	out,err:=c.UpdateInbound(17,InboundInput{Name:"edited-vless",Protocol:"vless",Port:8443,Enabled:true,Settings:json.RawMessage(`{"clients":[],"decryption":"none"}`),StreamSettings:json.RawMessage(`{}`),Sniffing:json.RawMessage(`{}`)})
+	if err!=nil{t.Fatal(err)}
+	if !strings.Contains(string(out),"edited-vless"){t.Fatalf("unexpected update response: %s",out)}
+}
