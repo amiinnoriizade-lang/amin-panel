@@ -26,7 +26,34 @@ function formatRate(value){
  while(n>=1024&&i<units.length-1){n/=1024;i++}
  return n.toFixed(i===0?0:1)+" "+units[i];
 }
-async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR")}
+function fmtBytes(n){if(!Number.isFinite(Number(n)))return "—";let v=Number(n),u=["B","KB","GB","TB"];let i=0;while(v>=1024&&i<u.length-1){v/=1024;i++}return (i===0?v.toFixed(0):v.toFixed(1))+" "+u[i]}
+function fmtUptime(n){n=Math.max(0,Number(n)||0);const d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60);return (d?d+" روز ":"")+(h+" ساعت "+m+" دقیقه")}
+function setMeter(id,pct){const el=$(id);if(!el)return;const bar=el.closest(".resource")?.querySelector(".meter i");if(bar)bar.style.width=Math.max(0,Math.min(100,Number(pct)||0))+"%"}
+async function updateSystemMetrics(){
+ try{
+  const m=await api("/api/v1/system/metrics"),ram=m.ram||{},disk=m.disk||{},loc=m.location||{},net=m.network||{};
+  $("cpu-value").textContent=Number(m.cpu?.percent||0).toLocaleString("fa-IR")+"٪";
+  $("cpu-model").textContent=(m.cores||"—")+" هسته · "+(m.arch||"");
+  $("ram-value").textContent=Number(ram.percent||0).toLocaleString("fa-IR")+"٪";
+  $("ram-detail").textContent=fmtBytes(ram.usedBytes)+" مصرف از "+fmtBytes(ram.totalBytes);
+  $("disk-value").textContent=Number(disk.percent||0).toLocaleString("fa-IR")+"٪";
+  $("disk-detail").textContent=fmtBytes(disk.usedBytes)+" مصرف از "+fmtBytes(disk.totalBytes);
+  setMeter("cpu-value",m.cpu?.percent);setMeter("ram-value",ram.percent);setMeter("disk-value",disk.percent);
+  $("os-value").textContent=m.os||"—";$("kernel-value").textContent=m.kernel||"—";$("uptime-value").textContent=fmtUptime(m.uptimeSeconds);$("cores-value").textContent=String(m.cores||"—");
+  const city=loc.city||"",country=loc.country||"";
+  $("server-location").textContent=city||country||"موقعیت تنظیم نشده";
+  $("server-country").textContent=(loc.flag?loc.flag+" ":"")+(country||"موقعیت جغرافیایی در تنظیمات سرور مشخص نشده");
+  $("geo-city").textContent="شهر: "+(city||"تنظیم نشده");
+  $("geo-country").textContent="کشور: "+(country||"تنظیم نشده");
+  $("geo-flag").textContent="پرچم: "+(loc.flag||"—");
+  $("server-ip").textContent="IP: "+(loc.publicIP||"تنظیم نشده");
+  $("server-provider").textContent="ISP: "+(loc.provider||"تنظیم نشده");
+  const foot=document.querySelector(".traffic-foot");
+  if(foot){const spans=foot.querySelectorAll("span");if(spans[0])spans[0].innerHTML="دانلود <b>"+formatRate(net.rxBytesPerSecond)+"</b>";if(spans[1])spans[1].innerHTML="آپلود <b>"+formatRate(net.txBytesPerSecond)+"</b>";if(spans[2])spans[2].innerHTML="کل ورودی <b>"+fmtBytes(net.rxTotalBytes)+"</b>";}
+  const chartNote=document.querySelector(".traffic-lines b");if(chartNote)chartNote.textContent="نرخ واقعی کارت‌های شبکه · به‌روزرسانی هر ۵ ثانیه";
+ }catch(e){const n=$("cpu-model");if(n)n.textContent="دریافت اطلاعات سیستم ناموفق بود"}
+}
+async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");$("inbound-count").textContent=inbounds.length.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR")}
 function startLiveRefresh(){
  if(pollTimer!==null)return;
  pollTimer=setInterval(async()=>{
