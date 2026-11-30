@@ -45,7 +45,7 @@ func readHostMetrics() map[string]any {
 	hostMetrics.mu.Unlock()
 	out["cpu"]=map[string]any{"percent":cpu}
 	out["network"]=map[string]any{"rxBytesPerSecond":rxRate,"txBytesPerSecond":txRate,"rxTotalBytes":rx,"txTotalBytes":tx}
-	out["location"]=map[string]any{"city":os.Getenv("AMIN_PANEL_LOCATION_CITY"),"country":os.Getenv("AMIN_PANEL_LOCATION_COUNTRY"),"countryCode":strings.ToUpper(os.Getenv("AMIN_PANEL_LOCATION_CODE")),"flag":countryFlag(os.Getenv("AMIN_PANEL_LOCATION_CODE"))}
+	out["location"]=map[string]any{"city":os.Getenv("AMIN_PANEL_LOCATION_CITY"),"country":os.Getenv("AMIN_PANEL_LOCATION_COUNTRY"),"countryCode":strings.ToUpper(os.Getenv("AMIN_PANEL_LOCATION_CODE")),"flag":countryFlag(os.Getenv("AMIN_PANEL_LOCATION_CODE")),"publicIP":os.Getenv("AMIN_PANEL_PUBLIC_IP"),"provider":os.Getenv("AMIN_PANEL_PROVIDER")}
 	out["sampledAt"]=now.UTC().Format(time.RFC3339)
 	return out
 }
