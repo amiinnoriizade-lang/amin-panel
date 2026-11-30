@@ -18,7 +18,7 @@ The product target includes PPTP, L2TP RAW, L2TP/IPsec, OpenVPN, OpenConnect, SS
 - [x] Node metadata registration and restricted read-only agent health probe
 - [ ] Secure node enrollment, one-time credentials, mutual authentication and protected secret storage
 - [ ] Agent heartbeat, version negotiation, retry/idempotency and remote command orchestration
-- [x] AminUI-backed real inbound list/create/delete through authenticated engine API
+- [x] AminUI-backed real inbound list/create/update/delete through authenticated engine API
 - [x] Real client list/create/update/delete with protocol-aware identities
 - [x] Structured client credentials, enable, quota, expiry and IP-limit fields
 - [x] Online-email/last-online lookup and five-second traffic-counter sampling
