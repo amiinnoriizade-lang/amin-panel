@@ -58,9 +58,9 @@ func New() http.Handler {
 		switch r.Method {
 		case http.MethodGet:
 			inbounds,e:=ec.ListInbounds();if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
-			online,_:=ec.OnlineClients()
+			online,onlineErr:=ec.OnlineClients()
 			lastOnline,_:=ec.LastOnline()
-			writeJSON(w,http.StatusOK,flattenEngineClients(inbounds,online,lastOnline))
+			writeJSON(w,http.StatusOK,flattenEngineClients(inbounds,online,lastOnline,onlineErr==nil))
 		case http.MethodPost:
 			var in struct{InboundID int `json:"inboundId"`;Settings json.RawMessage `json:"settings"`}
 			if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client JSON"});return}
@@ -114,7 +114,7 @@ func New() http.Handler {
 	mux.Handle("/",http.FileServer(http.Dir("web")))
 	return securityHeaders(mux)
 }
-func flattenEngineClients(inbounds []json.RawMessage, onlineEmails []string, lastOnlineByEmail map[string]int64) []map[string]any {
+func flattenEngineClients(inbounds []json.RawMessage, onlineEmails []string, lastOnlineByEmail map[string]int64, onlineKnown bool) []map[string]any {
 	rows:=make([]map[string]any,0)
 	onlineSet:=make(map[string]bool,len(onlineEmails))
 	for _,email:=range onlineEmails { onlineSet[strings.ToLower(email)]=true }
@@ -145,12 +145,14 @@ func flattenEngineClients(inbounds []json.RawMessage, onlineEmails []string, las
 			stat:=statsByEmail[strings.ToLower(email)]
 			up,down:=client["up"],client["down"]
 			if stat!=nil { if v,ok:=stat["up"];ok{up=v};if v,ok:=stat["down"];ok{down=v} }
+			var onlineValue any
+			if onlineKnown { onlineValue=onlineSet[strings.ToLower(email)] }
 			rows=append(rows,map[string]any{
 				"inboundId":int(id),"inboundName":inbound["remark"],"inboundPort":inbound["port"],
 				"protocol":protocol,"identity":identity,"email":email,"username":client["id"],
 				"enable":client["enable"],"expiryTime":client["expiryTime"],"totalGB":client["totalGB"],
 				"limitIp":client["limitIp"],"up":up,"down":down,
-				"online":onlineSet[strings.ToLower(email)],
+				"online":onlineValue,
 				"lastOnline":lastOnlineByEmail[strings.ToLower(email)],"raw":client,
 			})
 		}
