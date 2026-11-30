@@ -46,12 +46,20 @@ func New() http.Handler {
 	}
 	})))
 	mux.Handle("/api/v1/engine/inbounds/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.Method!=http.MethodDelete{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
 		raw:=strings.TrimPrefix(r.URL.Path,"/api/v1/engine/inbounds/")
 		id,e:=strconv.Atoi(raw);if e!=nil||id<=0{writeJSON(w,http.StatusBadRequest,response{"error":"invalid inbound id"});return}
 		ec,e:=engine.FromEnv();if e!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
-		out,e:=ec.DeleteInbound(id);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
-		writeJSON(w,http.StatusOK,out)
+		switch r.Method{
+		case http.MethodDelete:
+			out,e:=ec.DeleteInbound(id);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+			writeJSON(w,http.StatusOK,out)
+		case http.MethodPatch:
+			var in engine.InboundInput
+			if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid inbound JSON"});return}
+			out,e:=ec.UpdateInbound(id,in);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+			w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
+		default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+		}
 	})))
 	mux.Handle("/api/v1/engine/clients",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
