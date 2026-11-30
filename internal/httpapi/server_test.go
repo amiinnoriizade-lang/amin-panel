@@ -154,6 +154,7 @@ func TestCapabilitiesReportConfiguredEngineWithoutClaimingProtocolAcceptance(t *
 func TestInboundPatchAPIUsesAuthenticatedEngineBridge(t *testing.T) {
 	engineServer:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path=="/panel/panel/api/inbounds/list"{_,_=w.Write([]byte(`{"success":true,"obj":[{"id":17,"protocol":"vless"}]}`));return}
 		if r.URL.Path!="/panel/panel/api/inbounds/update/17"{http.NotFound(w,r);return}
 		if err:=r.ParseForm();err!=nil{t.Error(err)}
 		if r.Form.Get("remark")!="updated-from-panel"||r.Form.Get("protocol")!="vless"{t.Errorf("unexpected inbound update form: %#v",r.Form)}
