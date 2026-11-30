@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const protocolList=[["pptp","PPTP"],["l2tp-raw","L2TP RAW"],["l2tp","L2TP / IPsec"],["openvpn","OpenVPN"],["openconnect","OpenConnect"],["sstp","SSTP"],["ikev2","IKEv2 / IPsec"],["wg-c","WireGuard (kernel)"],["amneziawg","AmneziaWG"],["gre","GRE"],["mtproto","MTProto Proxy"],["ssh","SSH Tunnel"],["wireguard","WireGuard (Xray)"],["vless","VLESS"],["vmess","VMess"],["trojan","Trojan"],["shadowsocks","Shadowsocks"],["anytls","AnyTLS"],["tuic","TUIC"],["naive","Naive"],["hysteria","Hysteria"],["hysteria2","Hysteria 2"]];
-let page="overview",nodes=[],inbounds=[],clients=[],engineError="",clientError="";
+let page="overview",nodes=[],inbounds=[],clients=[],subscriptions=[],engineError="",clientError="";
 let activeNode=null,nodeCapabilities=null,nodeSystem=null,remoteInbounds=[];
 let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false,systemMetrics=null;
 async function api(url,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};if(opts.method&&opts.method!=="GET")headers["X-AMIN-REQUEST"]="1";const r=await fetch(url,{...opts,headers,credentials:"same-origin"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"درخواست انجام نشد");return d}
@@ -81,10 +81,10 @@ function startLiveRefresh(){
 }
 function render(){
  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
- const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};
+ const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",subscriptions:"اشتراک‌ها",protocols:"پروتکل‌ها"};
  $("page-title").textContent=titles[page];
  $("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];
- $("add-action").classList.toggle("hidden",page==="overview"||page==="protocols"||(page==="nodes"&&!!activeNode));
+ $("add-action").classList.toggle("hidden",page==="overview"||page==="protocols"||page==="subscriptions"||(page==="nodes"&&!!activeNode));
  $("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";
  const notice=$("notice");
  notice.classList.toggle("hidden",!["overview","inbounds","nodes"].includes(page));
@@ -98,7 +98,7 @@ function render(){
  if(page==="overview")return;
  if(page==="nodes")renderNodes();
  else if(page==="inbounds")renderEngineInbounds();
- else if(page==="clients")renderEngineClients();
+ else if(page==="clients")renderEngineClients();\n  else if(page==="subscriptions")renderSubscriptions();
 }
 function renderNodes(){
  if(activeNode){renderNodeInbounds();return}
@@ -402,12 +402,55 @@ function renderEngineClients(){
   const lastSeen=Number(x.lastOnline)>0?new Date(Number(x.lastOnline)*1000).toLocaleString("fa-IR"):"—";
   [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":x.online===true?"آنلاین":x.online===false?"آفلاین":"نامشخص",lastSeen,(()=>{const s=liveSpeeds.get(String(x.inboundId)+":"+String(x.identity));return s?"↑ "+formatRate(s.up)+"  ↓ "+formatRate(s.down):"در حال نمونه‌گیری"})(),(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
   const td=document.createElement("td"),share=document.createElement("button"),edit=document.createElement("button"),del=document.createElement("button");
-  share.textContent="کد اتصال";share.addEventListener("click",async()=>{const cfg=connectionConfig(x);if(!cfg){alert("ساخت لینک برای این کاربر ممکن نیست؛ آدرس پنل یا اطلاعات اینباند/شناسه اتصال معتبر نیست، یا پروتکل هنوز پشتیبانی نشده است.");return}try{await navigator.clipboard.writeText(cfg);alert("لینک اتصال کپی شد.\\n"+cfg)}catch{alert("امکان کپی خودکار نیست؛ لینک اتصال:\\n"+cfg)}});
+  share.textContent="کد اتصال / QR";share.addEventListener("click",()=>{const cfg=connectionConfig(x);if(!cfg){alert("برای این پروتکل یا تنظیمات فعلی، لینک استاندارد قابل تولید نیست. تنظیمات TLS/Reality و شناسه را بررسی کنید.");return}showConnectionDialog(cfg,x.email||x.username||"کاربر")});
+  const sub=document.createElement("button");sub.textContent="ساخت اشتراک";sub.addEventListener("click",()=>createSubscription(x));
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>editEngineClient(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("کاربر "+(x.email||x.identity)+" از اینباند حذف شود؟"))return;try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
-  td.append(share,edit,del);tr.append(td);b.append(tr);
+  td.append(share,sub,edit,del);tr.append(td);b.append(tr);
  });
  t.append(b);wrap.append(t);
+}
+async function copyText(text){
+ try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return true}}catch{}
+ const area=document.createElement("textarea");area.value=text;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();let ok=false;try{ok=document.execCommand("copy")}catch{}area.remove();return ok;
+}
+function showConnectionDialog(config,label){
+ $("modal-title").textContent="کد اتصال · "+label;
+ $("data-form").innerHTML='<div class="share-dialog"><div id="connection-qr" class="qr-box"></div><label class="field">لینک اتصال<textarea id="connection-value" rows="4" readonly></textarea></label><div class="share-actions"><button type="button" class="primary" id="copy-connection">کپی لینک</button><button type="button" id="close-share">بستن</button></div><p class="muted">QR به‌صورت محلی در مرورگر ساخته می‌شود؛ لینک اتصال به سرویس ثالث ارسال نمی‌شود.</p></div>';
+ $("data-form").onsubmit=e=>e.preventDefault();$("connection-value").value=config;$("modal").classList.remove("hidden");
+ if(typeof QRCode==="function")new QRCode($("connection-qr"),{text:config,width:220,height:220,colorDark:"#061126",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});
+ else $("connection-qr").textContent="کتابخانه QR بارگذاری نشد";
+ $("copy-connection").onclick=async()=>{const ok=await copyText(config);$("copy-connection").textContent=ok?"کپی شد":"کپی نشد؛ متن را دستی انتخاب کنید"};
+ $("close-share").onclick=()=>$("modal").classList.add("hidden");
+}
+async function createSubscription(x){
+ const config=connectionConfig(x);if(!config){alert("برای این کاربر لینک قابل اشتراک‌سازی تولید نشد؛ ابتدا تنظیمات پروتکل را بررسی کنید.");return}
+ const name=String(x.email||x.username||"AMIN VPN user");
+ try{
+  const content=btoa(unescape(encodeURIComponent(config)));
+  const result=await api("/api/v1/subscriptions",{method:"POST",body:JSON.stringify({name,content})});
+  const url=window.location.origin+"/sub/"+result.token;
+  $("modal-title").textContent="اشتراک ساخته شد · "+name;
+  $("data-form").innerHTML='<div class="share-dialog"><div id="subscription-qr" class="qr-box"></div><label class="field">آدرس اشتراک<textarea id="subscription-value" rows="3" readonly></textarea></label><div class="share-actions"><button type="button" class="primary" id="copy-subscription">کپی آدرس</button><button type="button" id="close-subscription">بستن</button></div><p class="muted">این آدرس فقط تنظیمات همین کاربر را منتشر می‌کند. آن را محرمانه نگه دارید.</p></div>';
+  $("data-form").onsubmit=e=>e.preventDefault();$("subscription-value").value=url;$("modal").classList.remove("hidden");
+  if(typeof QRCode==="function")new QRCode($("subscription-qr"),{text:url,width:220,height:220,colorDark:"#061126",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});
+  $("copy-subscription").onclick=async()=>{const ok=await copyText(url);$("copy-subscription").textContent=ok?"کپی شد":"کپی نشد؛ آدرس را دستی انتخاب کنید"};
+  $("close-subscription").onclick=()=>$("modal").classList.add("hidden");
+ }catch(e){alert("ساخت اشتراک ناموفق بود: "+e.message)}
+}
+async function renderSubscriptions(){
+ const wrap=$("view");wrap.replaceChildren();
+ try{subscriptions=await api("/api/v1/subscriptions")}catch(e){const p=document.createElement("div");p.className="empty";p.textContent="دریافت اشتراک‌ها ناموفق بود: "+e.message;wrap.append(p);return}
+ if(!subscriptions.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز اشتراکی ساخته نشده است. از بخش کاربران، «ساخت اشتراک» را بزنید.";wrap.append(p);return}
+ const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");
+ ["نام اشتراک","تاریخ ساخت","آدرس","عملیات"].forEach(x=>{const th=document.createElement("th");th.textContent=x;hr.append(th)});h.append(hr);t.append(h);
+ const b=document.createElement("tbody");subscriptions.forEach(s=>{const tr=document.createElement("tr"),url=window.location.origin+"/sub/"+s.token;
+  [s.name,new Date(s.createdAt).toLocaleString("fa-IR"),url].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.append(td)});
+  const td=document.createElement("td"),copy=document.createElement("button"),qr=document.createElement("button"),del=document.createElement("button");
+  copy.textContent="کپی";copy.onclick=async()=>{const ok=await copyText(url);copy.textContent=ok?"کپی شد":"ناموفق"};
+  qr.textContent="نمایش QR";qr.onclick=()=>showConnectionDialog(url,"آدرس اشتراک "+s.name);
+  del.textContent="لغو اشتراک";del.onclick=async()=>{if(!confirm("این آدرس اشتراک باطل شود؟"))return;try{await api("/api/v1/subscriptions/"+s.token,{method:"DELETE",body:"{}"});renderSubscriptions()}catch(e){alert(e.message)}};
+  td.append(copy,qr,del);tr.append(td);b.append(tr)});t.append(b);wrap.append(t);
 }
 function renderProtocols(){const root=$("protocol-grid");root.replaceChildren();protocolList.forEach(([id,name])=>{const c=document.createElement("article");c.className="protocol";const b=document.createElement("b");b.textContent=name;const s=document.createElement("small");s.textContent="در انتظار تکمیل اتصال عملیاتی";const p=document.createElement("p");p.textContent="موتور اصلی این پروتکل در کد منبع متصل شده است؛ فعال‌سازی نهایی از طریق نصب موتور و تست اتصال واقعی انجام می‌شود.";c.append(b,s,p);root.append(c)})}
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;activeNode=null;render()}));
