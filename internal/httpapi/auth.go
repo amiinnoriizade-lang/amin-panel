@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,9 +19,40 @@ import (
 )
 
 type session struct { username string; expires time.Time }
-type authManager struct { db *store.Store; mu sync.Mutex; sessions map[string]session }
+type loginWindow struct { failures int; resetAt time.Time }
+type authManager struct { db *store.Store; mu sync.Mutex; sessions map[string]session; loginAttempts map[string]loginWindow }
 
-func newAuth(db *store.Store)*authManager{return &authManager{db:db,sessions:map[string]session{}}}
+func newAuth(db *store.Store)*authManager{return &authManager{db:db,sessions:map[string]session{},loginAttempts:map[string]loginWindow{}}}
+const maxLoginFailures = 8
+const loginWindowDuration = 5*time.Minute
+
+func (a *authManager) loginAllowed(ip string, now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	window,ok:=a.loginAttempts[ip]
+	if !ok||!now.Before(window.resetAt) { delete(a.loginAttempts,ip); return true }
+	return window.failures<maxLoginFailures
+}
+func (a *authManager) recordLoginFailure(ip string, now time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.loginAttempts)>4096 {
+		for key,value:=range a.loginAttempts { if !now.Before(value.resetAt) { delete(a.loginAttempts,key) } }
+	}
+	window,ok:=a.loginAttempts[ip]
+	if !ok||!now.Before(window.resetAt) { window=loginWindow{resetAt:now.Add(loginWindowDuration)} }
+	window.failures++
+	a.loginAttempts[ip]=window
+}
+func (a *authManager) clearLoginFailures(ip string) {
+	a.mu.Lock();delete(a.loginAttempts,ip);a.mu.Unlock()
+}
+func remoteIP(r *http.Request) string {
+	host,_,err:=net.SplitHostPort(r.RemoteAddr)
+	if err==nil&&host!="" { return host }
+	if net.ParseIP(r.RemoteAddr)!=nil { return r.RemoteAddr }
+	return "unknown"
+}
 func randomHex(n int)string{b:=make([]byte,n);if _,e:=rand.Read(b);e!=nil{panic(e)};return hex.EncodeToString(b)}
 func pbkdf2(password,salt []byte,iterations int)[]byte{
 	mac:=hmac.New(sha256.New,password);mac.Write(append(append([]byte{},salt...),0,0,0,1));u:=mac.Sum(nil);out:=append([]byte{},u...)
