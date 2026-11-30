@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 )
@@ -41,5 +40,4 @@ func TestAddInboundValidatesProtocolAndJSON(t *testing.T){
 	if err==nil||!strings.Contains(err.Error(),"unsupported"){t.Fatalf("expected protocol validation, got %v",err)}
 	_,err=c.AddInbound(InboundInput{Name:"vpn",Protocol:"pptp",Port:443,Settings:json.RawMessage("{")})
 	if err==nil{t.Fatal("expected invalid JSON error")}
-	_ = url.Values{}
 }
