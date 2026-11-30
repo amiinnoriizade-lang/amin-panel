@@ -10,6 +10,21 @@ async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api
 function render(){document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",protocols:"پروتکل‌ها"};$("page-title").textContent=titles[page];$("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];$("add-action").classList.toggle("hidden",page==="overview"||page==="protocols");$("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";$("notice").classList.toggle("hidden",page!=="overview"&&page!=="inbounds");$("protocol-grid").classList.toggle("hidden",page!=="protocols");$("view").classList.toggle("hidden",page==="protocols");if(page==="protocols"){renderProtocols();return}if(page==="nodes")table(["نام نود","آدرس","پورت Agent","وضعیت"],nodes.map(n=>[n.name,n.address,n.agentPort,n.status]));else if(page==="inbounds")renderEngineInbounds();else if(page==="clients")renderEngineClients();else table(["بخش","تعداد","توضیح"],[["نودها",nodes.length,"سرورهای ثبت‌شده"],["اینباندها",inbounds.length,"اینباندهای واقعی موتور VPN"],["کاربران",clients.length,"حساب‌های ثبت‌شده"]])}
 function table(head,rows){const wrap=$("view");wrap.replaceChildren();if(!rows.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز موردی ثبت نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const thead=document.createElement("thead"),tr=document.createElement("tr");head.forEach(v=>{const th=document.createElement("th");th.textContent=v;tr.append(th)});thead.append(tr);t.append(thead);const body=document.createElement("tbody");rows.forEach(row=>{const tr=document.createElement("tr");row.forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});body.append(tr)});t.append(body);wrap.append(t)}
 function renderEngineInbounds(){const wrap=$("view");wrap.replaceChildren();if(engineError){const p=document.createElement("div");p.className="empty";p.textContent="اتصال به موتور واقعی VPN برقرار نیست: "+engineError+" — سرویس موتور باید نصب و پیکربندی شود.";wrap.append(p);return}if(!inbounds.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز اینباند واقعی روی موتور VPN ساخته نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");["شناسه","نام","پروتکل","پورت","وضعیت","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);const b=document.createElement("tbody");inbounds.forEach(x=>{const tr=document.createElement("tr");[x.id,x.remark,x.protocol,x.port,x.enable?"فعال":"غیرفعال"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});const td=document.createElement("td"),btn=document.createElement("button");btn.className="primary";btn.textContent="حذف";btn.addEventListener("click",async()=>{if(!confirm("اینباند واقعی حذف شود؟"))return;try{await api("/api/v1/engine/inbounds/"+x.id,{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});td.append(btn);tr.append(td);b.append(tr)});t.append(b);wrap.append(t)}
+function editEngineClient(x){
+ $("modal-error").textContent="";
+ $("modal-title").textContent="ویرایش کاربر — "+(x.email||x.identity);
+ $("data-form").innerHTML='<label class="field">تنظیمات کامل کاربر (JSON)<textarea name="settings" rows="14" required></textarea></label><button class="primary" type="submit">ذخیره تغییرات</button>';
+ $("data-form").querySelector("textarea").value=JSON.stringify(x.raw,null,2);
+ $("modal").classList.remove("hidden");
+ $("data-form").onsubmit=async e=>{
+  e.preventDefault();$("modal-error").textContent="";
+  let client;try{client=JSON.parse(new FormData(e.target).get("settings"))}catch{$("modal-error").textContent="JSON معتبر نیست";return}
+  try{
+   await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"PATCH",body:JSON.stringify({settings:{clients:[client]}})});
+   $("modal").classList.add("hidden");await loadAll();render();
+  }catch(err){$("modal-error").textContent=err.message}
+ };
+}
 function renderEngineClients(){
  const wrap=$("view");wrap.replaceChildren();
  if(clientError){const p=document.createElement("div");p.className="empty";p.textContent="دریافت کاربران از موتور VPN ممکن نیست: "+clientError;wrap.append(p);return}
@@ -23,11 +38,7 @@ function renderEngineClients(){
   const used=Number(x.up||0)+Number(x.down||0);
   [x.email||x.username||"—",x.inboundName||("#"+x.inboundId),x.protocol,x.identity,x.enable===false?"غیرفعال":"فعال",(used/1073741824).toFixed(2)+" GB"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
   const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
-  edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",async()=>{
-   const value=prompt("JSON کامل تنظیمات همین کاربر را ویرایش کنید",JSON.stringify(x.raw,null,2));if(value===null)return;
-   let client;try{client=JSON.parse(value)}catch{alert("JSON معتبر نیست");return}
-   try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"PATCH",body:JSON.stringify({settings:{clients:[client]}})});await loadAll();render()}catch(e){alert(e.message)}
-  });
+  edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>editEngineClient(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("کاربر "+(x.email||x.identity)+" از اینباند حذف شود؟"))return;try{await api("/api/v1/engine/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
   td.append(edit,del);tr.append(td);b.append(tr);
  });
