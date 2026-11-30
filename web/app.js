@@ -401,6 +401,24 @@ function connectionConfig(x){
   const settings=parseEngineJSON(inbound.settings,{}),method=x.raw?.method||settings.method||"chacha20-ietf-poly1305",password=x.raw?.password||id;
   return "ss://"+btoa(unescape(encodeURIComponent(method+":"+password)))+"@"+host+":"+port+"?"+params.toString()+"#"+encodeURIComponent(email);
  }
+ if(protocol==="anytls"){
+  const password=x.raw?.password||id;if(!password)return "";
+  const sni=stream.tlsSettings?.serverName||stream.realitySettings?.serverName||host;
+  const q=new URLSearchParams({security:"tls",sni});return "anytls://"+encodeURIComponent(password)+"@"+host+":"+port+"?"+q.toString()+"#"+encodeURIComponent(email);
+ }
+ if(protocol==="hysteria"||protocol==="hysteria2"){
+  const settings=parseEngineJSON(inbound.settings,{}),password=x.raw?.password||id;if(!password)return "";
+  const q=new URLSearchParams();const sni=stream.tlsSettings?.serverName||stream.realitySettings?.serverName||host;
+  if(sni)q.set("sni",sni);q.set("insecure","0");
+  if(settings.obfs)q.set("obfs",settings.obfs);if(settings.obfsPassword)q.set("obfs-password",settings.obfsPassword);
+  return "hysteria2://"+encodeURIComponent(password)+"@"+host+":"+port+"/?"+q.toString()+"#"+encodeURIComponent(email);
+ }
+ if(protocol==="tuic"){
+  const uuid=x.raw?.uuid||id,password=x.raw?.password||id;if(!uuid||!password)return "";
+  const settings=parseEngineJSON(inbound.settings,{}),q=new URLSearchParams({congestion_control:settings.congestionControl||"cubic",udp_relay_mode:"native",alpn:"h3"});
+  const sni=stream.tlsSettings?.serverName||host;if(sni)q.set("sni",sni);
+  return "tuic://"+encodeURIComponent(uuid)+":"+encodeURIComponent(password)+"@"+host+":"+port+"?"+q.toString()+"#"+encodeURIComponent(email);
+ }
  return "";
 }
 function renderEngineClients(){
