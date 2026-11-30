@@ -14,13 +14,13 @@ The panel's authenticated engine client uses AminUI's own session cookie and XML
 
 - `GET /api/v1/engine/inbounds` — list real inbounds.
 - `POST /api/v1/engine/inbounds` — create an inbound through AminUI's inbound API.
-- `DELETE /api/v1/engine/inbounds/{id}` — delete an inbound.
+- `PATCH /api/v1/engine/inbounds/{id}` — update an inbound's name, enable state, listen address, port, protocol settings and transport/TLS configuration.\n- `DELETE /api/v1/engine/inbounds/{id}` — delete an inbound.
 - `GET /api/v1/engine/clients` — list inbound clients, online email matches and last-online timestamps.
 - `POST /api/v1/engine/clients` — add clients to a real inbound.
 - `PATCH /api/v1/engine/clients/{inboundID}/{clientID}` — update a client.
 - `DELETE /api/v1/engine/clients/{inboundID}/{clientID}` — delete a client.
 
-The client page samples engine traffic counters every five seconds and estimates upload/download rates from deltas. This is not packet-level telemetry, and AminUI's online/last-online APIs are email-based rather than a verified per-protocol membership session feed.
+The inbound editor preloads verified minimal defaults for VLESS, VMess, Trojan, Shadowsocks, AnyTLS, TUIC and Hysteria 2; transport/TLS/Reality settings remain operator-configurable JSON. Non-Xray protocol defaults are filled by AminUI's own server-side normalizer.\n\nThe client page samples engine traffic counters every five seconds and estimates upload/download rates from deltas. This is not packet-level telemetry, and AminUI's online/last-online APIs are email-based rather than a verified per-protocol membership session feed.
 
 Configure the panel service in the root-managed, service-readable file `/etc/amin-panel/engine.env` (created empty by the installer), then restart `amin-panel.service` with systemd. The file is not overwritten on upgrades. Set these values:
 
