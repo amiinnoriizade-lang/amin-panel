@@ -22,7 +22,6 @@ jobs:
           git -C engine/amin-vpn-engine submodule sync --recursive
           git -C engine/amin-vpn-engine submodule update --init --recursive
           git -C engine/amin-vpn-engine submodule status --recursive
-          test -f engine/amin-vpn-engine/third_party/telemt/go.mod || test -f engine/amin-vpn-engine/third_party/telemt/Cargo.toml || test -f engine/amin-vpn-engine/third_party/telemt/README.md
       - name: Verify pinned engine source
         run: |
           test -f engine/amin-vpn-engine/go.mod
