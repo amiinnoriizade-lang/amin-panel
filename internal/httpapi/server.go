@@ -27,6 +27,34 @@ func New() http.Handler {
 	vault,err:=agent.NewVault(dataPath);if err!=nil{panic(err)}
 	auth:=newAuth(db)
 	mux:=http.NewServeMux()
+	// Public subscription endpoint: tokens are high-entropy capabilities and only expose one client's config.
+	mux.HandleFunc("GET /sub/{token}",func(w http.ResponseWriter,r *http.Request){
+	 token:=r.PathValue("token");if len(token)!=48{http.NotFound(w,r);return}
+	 var content string
+	 for _,sub:=range db.Snapshot().Subscriptions{if sub.Token==token{content=sub.Content;break}}
+	 if content==""{http.NotFound(w,r);return}
+	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private");w.Header().Set("X-Content-Type-Options","nosniff")
+	 _,_=w.Write([]byte(content))
+	})
+	mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 switch r.Method{
+	 case http.MethodGet:
+	  rows:=make([]map[string]any,0);for _,sub:=range db.Snapshot().Subscriptions{rows=append(rows,map[string]any{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})};writeJSON(w,http.StatusOK,rows)
+	 case http.MethodPost:
+	  var in struct{Name string `json:"name"`;Content string `json:"content"`}
+	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&in)!=nil||strings.TrimSpace(in.Name)==""||len(in.Name)>100||len(strings.TrimSpace(in.Content))<8||len(in.Content)>48<<10{writeJSON(w,http.StatusBadRequest,response{"error":"subscription name or content is invalid"});return}
+	  raw:=make([]byte,24);if _,err:=rand.Read(raw);err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not create subscription token"});return}
+	  sub:=store.Subscription{Token:hex.EncodeToString(raw),Name:strings.TrimSpace(in.Name),Content:strings.TrimSpace(in.Content),CreatedAt:time.Now().UTC()}
+	  if err:=db.Update(func(s *store.State)error{s.Subscriptions=append(s.Subscriptions,sub);return nil});err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not save subscription"});return}
+	  writeJSON(w,http.StatusCreated,response{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})
+	 default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+	 }
+	})))
+	mux.Handle("/api/v1/subscriptions/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 token:=strings.TrimPrefix(r.URL.Path,"/api/v1/subscriptions/");if r.Method!=http.MethodDelete||len(token)!=48{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	 found:=false;err:=db.Update(func(s *store.State)error{for i,sub:=range s.Subscriptions{if sub.Token==token{s.Subscriptions=append(s.Subscriptions[:i],s.Subscriptions[i+1:]...);found=true;break}};return nil})
+	 if err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not revoke subscription"});return};if !found{http.NotFound(w,r);return};writeJSON(w,http.StatusOK,response{"ok":true})
+	})))
 	mux.HandleFunc("GET /api/v1/health",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,response{"ok":true,"service":"amin-panel","version":Version,"time":time.Now().UTC().Format(time.RFC3339)})})
 	mux.HandleFunc("GET /api/v1/capabilities",func(w http.ResponseWriter,r *http.Request){
 		_,engineErr:=engine.FromEnv()
