@@ -7,33 +7,69 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - goarch: amd64
-            suffix: linux-amd64
-          - goarch: arm64
-            suffix: linux-arm64
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24.x'
-      - name: Build package
+          go-version: '1.26.2'
+          cache-dependency-path: engine/amin-vpn-engine/go.sum
+      - name: Initialize pinned engine dependencies
+        working-directory: engine/amin-vpn-engine
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive
+          mkdir -p third_party
+          rm -rf third_party/Xray-core third_party/telemt
+          git init third_party/Xray-core
+          git -C third_party/Xray-core remote add origin https://github.com/Sir-MmD/Xray-core
+          git -C third_party/Xray-core fetch --depth 1 origin bacaa47268398bbeeddc9c3c88e1ee143101da21
+          git -C third_party/Xray-core checkout --detach FETCH_HEAD
+          git init third_party/telemt
+          git -C third_party/telemt remote add origin https://github.com/Sir-MmD/telemt
+          git -C third_party/telemt fetch --depth 1 origin 1e6549df23136a676ef8ec36ef0f1d9af2a1083d
+          git -C third_party/telemt checkout --detach FETCH_HEAD
+          test -f third_party/Xray-core/go.mod
+          test -f third_party/telemt/Cargo.toml
+      - name: Verify pinned engine source
+        run: |
+          test -f engine/amin-vpn-engine/go.mod
+          test -f engine/amin-vpn-engine/LICENSE
+          git -C engine/amin-vpn-engine rev-parse HEAD
+      - name: Build bundled VPN daemons and Xray core
+        working-directory: engine/amin-vpn-engine
+        run: bash ./build.sh --geo-lean --skip-submodules
+      - name: Build standalone VPN engine
+        working-directory: engine/amin-vpn-engine
+        run: |
+          mkdir -p ../../dist
+          go build -trimpath -ldflags "-s -w" -o ../../dist/amin-vpn-engine .
+          test -x ../../dist/amin-vpn-engine
+          ../../dist/amin-vpn-engine -v
+          sha256sum ../../dist/amin-vpn-engine > ../../dist/amin-vpn-engine.sha256
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.2'
+      - name: Build standalone AMIN PANEL and assemble install bundle
         env:
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
+          GOOS: linux
+          GOARCH: amd64
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          mkdir -p "dist/amin-panel-${VERSION}-${{ matrix.suffix }}"
-          go build -trimpath -ldflags "-s -w -X github.com/amiinnoriizade-lang/amin-panel/internal/httpapi.Version=${VERSION}" -o "dist/amin-panel-${VERSION}-${{ matrix.suffix }}/amin-panel" ./cmd/amin-panel
-          cp -a web install.sh systemd "dist/amin-panel-${VERSION}-${{ matrix.suffix }}/"
-          cp README.md LICENSE "dist/amin-panel-${VERSION}-${{ matrix.suffix }}/"
-          tar -C dist -czf "dist/amin-panel-${VERSION}-${{ matrix.suffix }}.tar.gz" "amin-panel-${VERSION}-${{ matrix.suffix }}"
-          sha256sum "dist/amin-panel-${VERSION}-${{ matrix.suffix }}.tar.gz" >> dist/SHA256SUMS
+          PKG="amin-panel-${VERSION}-linux-amd64"
+          mkdir -p "dist/${PKG}/engine"
+          go build -trimpath -ldflags "-s -w -X github.com/amiinnoriizade-lang/amin-panel/internal/httpapi.Version=${VERSION}" -o "dist/${PKG}/amin-panel" ./cmd/amin-panel
+          install -m 0755 dist/amin-vpn-engine "dist/${PKG}/engine/amin-vpn-engine"
+          cp -a web install.sh systemd "dist/${PKG}/"
+          cp README.md LICENSE "dist/${PKG}/"
+          tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
+          sha256sum dist/amin-panel-linux-amd64.tar.gz dist/amin-vpn-engine > dist/SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: |
-            dist/*.tar.gz
+            dist/amin-panel-linux-amd64.tar.gz
             dist/SHA256SUMS
