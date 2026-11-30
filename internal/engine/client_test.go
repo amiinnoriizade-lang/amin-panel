@@ -220,6 +220,7 @@ func TestHysteria2AliasMapsToAminUIHysteriaV2(t *testing.T) {
 func TestUpdateInboundUsesAminUIUpdateRouteAndPreservesTypedFields(t *testing.T) {
 	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path=="/panel/panel/api/inbounds/list"{_,_=w.Write([]byte(`{"success":true,"obj":[{"id":17,"protocol":"vless"}]}`));return}
 		if r.URL.Path!="/panel/panel/api/inbounds/update/17"{http.NotFound(w,r);return}
 		if r.Method!=http.MethodPost{t.Errorf("method=%s",r.Method)}
 		if err:=r.ParseForm();err!=nil{t.Fatal(err)}
