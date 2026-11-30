@@ -196,7 +196,7 @@ function renderEngineInbounds(){
   const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
   edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>openInboundEditor(x));
   del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("اینباند واقعی حذف شود؟"))return;try{await api("/api/v1/engine/inbounds/"+x.id,{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
-  td.append(share,edit,del);tr.append(td);b.append(tr);
+  td.append(edit,del);tr.append(td);
  });
  t.append(b);wrap.append(t);
 }
