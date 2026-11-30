@@ -27,3 +27,17 @@ func TestCapabilitiesDoNotClaimUnimplementedProtocols(t *testing.T) {
 	protocols, ok := body["protocols"].([]any)
 	if !ok || len(protocols) != 0 { t.Fatalf("foundation must not advertise unimplemented protocols: %#v", body["protocols"]) }
 }
+
+func TestFlattenEngineClientsUsesProtocolIdentityAndInbound(t *testing.T) {
+	inbounds:=[]json.RawMessage{json.RawMessage(`{"id":7,"remark":"edge-vless","port":443,"protocol":"vless","settings":"{\\"clients\\":[{\\"id\\":\\"uuid-1\\",\\"email\\":\\"alice\\",\\"enable\\":true}]}"}`)}
+	rows:=flattenEngineClients(inbounds)
+	if len(rows)!=1 { t.Fatalf("rows=%#v",rows) }
+	if rows[0]["inboundId"]!=7 || rows[0]["identity"]!="uuid-1" || rows[0]["email"]!="alice" {
+		t.Fatalf("unexpected flattened client: %#v",rows[0])
+	}
+}
+
+func TestClientIdentityUsesPasswordForUserPasswordProtocols(t *testing.T) {
+	got:=clientIdentity("l2tp",map[string]any{"id":"alice","password":"secret"})
+	if got!="secret" { t.Fatalf("identity=%q, want password",got) }
+}
