@@ -56,7 +56,52 @@ function renderNodes(){
  t.append(b);wrap.append(t);
 }
 function table(head,rows){const wrap=$("view");wrap.replaceChildren();if(!rows.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز موردی ثبت نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const thead=document.createElement("thead"),tr=document.createElement("tr");head.forEach(v=>{const th=document.createElement("th");th.textContent=v;tr.append(th)});thead.append(tr);t.append(thead);const body=document.createElement("tbody");rows.forEach(row=>{const tr=document.createElement("tr");row.forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});body.append(tr)});t.append(body);wrap.append(t)}
-function renderEngineInbounds(){const wrap=$("view");wrap.replaceChildren();if(engineError){const p=document.createElement("div");p.className="empty";p.textContent="اتصال به موتور واقعی VPN برقرار نیست: "+engineError+" — سرویس موتور باید نصب و پیکربندی شود.";wrap.append(p);return}if(!inbounds.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز اینباند واقعی روی موتور VPN ساخته نشده است.";wrap.append(p);return}const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");["شناسه","نام","پروتکل","پورت","وضعیت","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);const b=document.createElement("tbody");inbounds.forEach(x=>{const tr=document.createElement("tr");[x.id,x.remark,x.protocol,x.port,x.enable?"فعال":"غیرفعال"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});const td=document.createElement("td"),btn=document.createElement("button");btn.className="primary";btn.textContent="حذف";btn.addEventListener("click",async()=>{if(!confirm("اینباند واقعی حذف شود؟"))return;try{await api("/api/v1/engine/inbounds/"+x.id,{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});td.append(btn);tr.append(td);b.append(tr)});t.append(b);wrap.append(t)}
+function parseEngineJSON(value,fallback={}){
+ if(value&&typeof value==="object")return value;
+ if(typeof value==="string"&&value.trim()){try{return JSON.parse(value)}catch{}}
+ return fallback;
+}
+function renderEngineInbounds(){
+ const wrap=$("view");wrap.replaceChildren();
+ if(engineError){const p=document.createElement("div");p.className="empty";p.textContent="اتصال به موتور واقعی VPN برقرار نیست: "+engineError+" — سرویس موتور باید نصب و پیکربندی شود.";wrap.append(p);return}
+ if(!inbounds.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز اینباند واقعی روی موتور VPN ساخته نشده است.";wrap.append(p);return}
+ const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");["شناسه","نام","پروتکل","پورت","وضعیت","عملیات"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.append(th)});h.append(hr);t.append(h);
+ const b=document.createElement("tbody");
+ inbounds.forEach(x=>{
+  const tr=document.createElement("tr");[x.id,x.remark,x.protocol,x.port,x.enable?"فعال":"غیرفعال"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
+  const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
+  edit.className="primary";edit.textContent="ویرایش";edit.addEventListener("click",()=>openInboundEditor(x));
+  del.textContent="حذف";del.addEventListener("click",async()=>{if(!confirm("اینباند واقعی حذف شود؟"))return;try{await api("/api/v1/engine/inbounds/"+x.id,{method:"DELETE",body:"{}"});await loadAll();render()}catch(e){alert(e.message)}});
+  td.append(edit,del);tr.append(td);b.append(tr);
+ });
+ t.append(b);wrap.append(t);
+}
+function openInboundEditor(inbound){
+ const currentProtocol=inbound.protocol==="l2tp"&&parseEngineJSON(inbound.settings,{}).allowRaw?"l2tp-raw":inbound.protocol==="awg"?"amneziawg":inbound.protocol;
+ $("modal-title").textContent="ویرایش اینباند #"+inbound.id+" — "+(inbound.remark||inbound.protocol);
+ const opts=protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("");
+ $("data-form").innerHTML=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP","listen","text",false)+'<label class="field check-field"><input name="enabled" type="checkbox"> اینباند فعال باشد</label><label class="field">تنظیمات پروتکل (JSON)<textarea name="settings" rows="7"></textarea></label><label class="field">تنظیمات انتقال / TLS / Reality (JSON)<textarea name="streamSettings" rows="7"></textarea></label><label class="field">تنظیمات Sniffing (JSON)<textarea name="sniffing" rows="4"></textarea></label><button class="primary" type="submit">ذخیره تغییرات</button>';
+ const form=$("data-form"),picker=form.elements.protocol;
+ picker.value=protocolList.some(x=>x[0]===currentProtocol)?currentProtocol:inbound.protocol;
+ form.elements.name.value=inbound.remark||"";
+ form.elements.port.value=Number(inbound.port)||"";
+ form.elements.listen.value=inbound.listen||"";
+ form.elements.enabled.checked=inbound.enable!==false;
+ form.elements.settings.value=JSON.stringify(parseEngineJSON(inbound.settings,{}),null,2);
+ form.elements.streamSettings.value=JSON.stringify(parseEngineJSON(inbound.streamSettings,{}),null,2);
+ form.elements.sniffing.value=JSON.stringify(parseEngineJSON(inbound.sniffing,{}),null,2);
+ const originalProtocol=picker.value;
+ picker.addEventListener("change",()=>{if(picker.value===originalProtocol)return;const d=inboundDefaults(picker.value);form.elements.settings.value=JSON.stringify(d.settings,null,2);form.elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);form.elements.sniffing.value=JSON.stringify(d.sniffing,null,2)});
+ $("modal-error").textContent="";$("modal").classList.remove("hidden");
+ form.onsubmit=async e=>{
+  e.preventDefault();$("modal-error").textContent="";
+  let settings,streamSettings,sniffing;
+  try{settings=JSON.parse(form.elements.settings.value||"{}");streamSettings=JSON.parse(form.elements.streamSettings.value||"{}");sniffing=JSON.parse(form.elements.sniffing.value||"{}")}catch{$("modal-error").textContent="یکی از بخش‌های JSON تنظیمات معتبر نیست";return}
+  const body={name:form.elements.name.value.trim(),protocol:picker.value,port:Number(form.elements.port.value),listen:form.elements.listen.value.trim(),enabled:form.elements.enabled.checked,settings,streamSettings,sniffing};
+  try{await api("/api/v1/engine/inbounds/"+inbound.id,{method:"PATCH",body:JSON.stringify(body)});$("modal").classList.add("hidden");await loadAll();render()}catch(err){$("modal-error").textContent=err.message}
+ };
+}
+
 function clientMode(protocol){
  if(["l2tp","pptp","openvpn","openconnect","sstp","ikev2"].includes(protocol))return "userpass";
  if(["trojan","anytls","naive"].includes(protocol))return "password";
