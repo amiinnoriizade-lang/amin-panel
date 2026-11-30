@@ -22,13 +22,13 @@ The panel's authenticated engine client uses AminUI's own session cookie and XML
 
 The client page samples engine traffic counters every five seconds and estimates upload/download rates from deltas. This is not packet-level telemetry, and AminUI's online/last-online APIs are email-based rather than a verified per-protocol membership session feed.
 
-Configure the panel service with:
+Configure the panel service in the root-managed, service-readable file `/etc/amin-panel/engine.env` (created empty by the installer), then restart `amin-panel.service` with systemd. The file is not overwritten on upgrades. Set these values:
 
 - `AMIN_ENGINE_BASE_URL` — engine base URL including its configured base path (for example `http://127.0.0.1:2053/panel`).
 - `AMIN_ENGINE_USERNAME`
 - `AMIN_ENGINE_PASSWORD`
 
-The engine's built-in panel API is appended beneath that base path. Plain HTTP is accepted only for loopback engine connections. If the engine is not configured, panel engine routes return `503`; they do not create pretend active inbounds or clients.
+The engine's built-in panel API is appended beneath that base path. The installer does not install or start AminUI; the engine must already be running and reachable at this URL. Plain HTTP is accepted only for loopback engine connections. If the engine is not configured, panel engine routes return `503`; they do not create pretend active inbounds or clients.
 
 ## Node agent scope
 
