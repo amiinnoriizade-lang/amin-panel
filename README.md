@@ -25,7 +25,7 @@ This is a standalone product: its own Go control plane, web interface, installer
 - Full create/connect/traffic/quota/expiry/revoke acceptance for every protocol.
 - MFA, role-based access, audit log, automated backups/restore, signed release packages and full upgrade/rollback drills.
 
-The branch `integration/real-vpn-engine` pins `amiinnoriizade-lang/amin-vpn-ui` at `de0919d5716198b28268e2c82fee3d8b85db0040`. Tagged releases and integration-branch test builds are assembled as one archive containing both executables, both systemd units, the web assets and the installer. The installer provisions the engine database with random credentials, binds its management listener to `127.0.0.1`, and configures the AMIN PANEL service to use it. A successful build is not proof of a working VPN tunnel; this branch still requires clean-install and protocol E2E acceptance before a stable release.
+The branch `integration/real-vpn-engine` pins `amiinnoriizade-lang/amin-vpn-ui` at `de0919d5716198b28268e2c82fee3d8b85db0040`. Tagged releases and integration-branch test builds are assembled as one archive containing the panel, bundled VPN engine and remote node Agent executables, their systemd units, the web assets and installers. The archive includes a separate remote-node/ directory with the Agent install script and secure connection guide. The installer provisions the engine database with random credentials, binds its management listener to `127.0.0.1`, and configures the AMIN PANEL service to use it. A successful build is not proof of a working VPN tunnel; this branch still requires clean-install and protocol E2E acceptance before a stable release.
 
 ## Development
 
@@ -48,7 +48,7 @@ After a release is published, install the complete panel and bundled VPN engine 
 curl -fsSL https://raw.githubusercontent.com/amiinnoriizade-lang/amin-panel/integration/real-vpn-engine/install.sh | sudo bash
 ```
 
-The installer downloads one version-matched release bundle, installs the panel and engine as separate systemd services, creates isolated data/log directories, generates private engine credentials, binds the engine's own management web listener to loopback, and keeps a backup before replacing an existing installation. No AminUI/VPN-UI/Sanaei panel installation is needed. The engine runs as root because its VPN daemons manage interfaces, routes and firewall rules; the AMIN PANEL web service runs unprivileged.
+The installer downloads one version-matched release bundle, installs the panel and engine as separate systemd services, creates isolated data/log directories, generates private engine credentials, binds the engine's own management web listener to loopback, and keeps a backup before replacing an existing installation. The same archive contains remote-node/amin-node-agent and its own install script for separate deployment on Xray nodes. No AminUI/VPN-UI/Sanaei panel installation is needed. The engine runs as root because its VPN daemons manage interfaces, routes and firewall rules; the AMIN PANEL web service runs unprivileged.
 
 The installer URL above is available from the development branch, but the release asset is not considered ready for customer deployment until the clean-install/upgrade and protocol E2E gates below pass.
 
