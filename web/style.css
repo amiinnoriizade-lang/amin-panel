@@ -53,3 +53,9 @@ body{background:radial-gradient(ellipse at 12% 18%,#13266a 0,transparent 30%),ra
 .service-list>div{border-color:#00dfff55;box-shadow:inset 0 0 18px #00dfff0b}
 @media(max-width:1150px){.hero{grid-template-columns:minmax(180px,.8fr) minmax(200px,1.2fr)}.hero-copy{grid-column:2}.hero-character{grid-column:1}.hero-location{grid-column:1/-1;grid-row:2}.dashboard-grid{grid-template-columns:1fr 1fr}.server-panel{grid-column:1}.traffic-panel{grid-column:2}.location-panel{grid-column:1/-1;grid-row:2}.status-panel{grid-column:1/-1;grid-row:3}}
 @media(max-width:620px){.hero{display:grid;grid-template-columns:1fr 1fr;gap:9px}.hero-copy{grid-column:1/-1;grid-row:1}.hero-character{grid-column:1;grid-row:2;min-height:175px}.hero-location{grid-column:2;grid-row:2;display:block}.character-figure{transform:scale(.82);transform-origin:top left;left:18%}.character-signature{font-size:13px}.country-photo{height:85px}.location-title strong{font-size:12px}.location-title .pin{font-size:23px}.dashboard-grid{grid-template-columns:1fr}.server-panel,.traffic-panel,.location-panel,.status-panel{grid-column:1;grid-row:auto}.world-map{height:185px}}
+
+.logo-mark img{width:88%;height:88%;object-fit:contain;filter:drop-shadow(0 0 8px #00dfff)}
+.hero-character{display:flex;align-items:center;justify-content:center}
+.hero-character-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%;mix-blend-mode:screen;opacity:.94;filter:drop-shadow(0 0 12px #00dfff)}
+.character-aura{z-index:0}.character-bolt,.character-signature{z-index:2}
+@media(max-width:620px){.hero-character-image{object-position:center 22%}}
