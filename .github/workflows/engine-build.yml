@@ -22,8 +22,9 @@ jobs:
           git -C engine/amin-vpn-engine submodule sync --recursive
           git -C engine/amin-vpn-engine submodule update --init --recursive
           git -C engine/amin-vpn-engine submodule status --recursive
-          git -C engine/amin-vpn-engine submodule update --init --recursive third_party/Xray-core third_party/telemt
           git -C engine/amin-vpn-engine submodule status --recursive
+          echo "Submodule metadata:" 
+          cat engine/amin-vpn-engine/.gitmodules
       - name: Verify pinned engine source
         run: |
           test -f engine/amin-vpn-engine/go.mod
