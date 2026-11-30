@@ -75,6 +75,7 @@ func TestClientLifecycleUsesRealEngineRoutes(t *testing.T){
 		if r.URL.Path=="/panel/panel/api/inbounds/addClient"{
 			if err:=r.ParseForm();err!=nil{t.Error(err)}
 			if r.Form.Get("id")!="3"{t.Errorf("unexpected inbound id: %s",r.Form.Get("id"))}
+			if r.Form.Get("protocol")!="vless"{t.Errorf("missing stored protocol: %s",r.Form.Get("protocol"))}
 			_,_=w.Write([]byte(`{"success":true,"obj":null}`));return
 		}
 		if r.URL.Path=="/panel/panel/api/inbounds/updateClient/alice"{
@@ -91,6 +92,7 @@ func TestClientLifecycleUsesRealEngineRoutes(t *testing.T){
 	if _,err=c.ListClients(1,100);err!=nil{t.Fatal(err)}
 	settings:=json.RawMessage(`{"clients":[{"id":"alice","email":"alice@example.test","enable":true}]}`)
 	if _,err=c.AddClient(3,settings);err!=nil{t.Fatal(err)}
+	if _,err=c.UpdateClient(3,"alice",settings);err!=nil{t.Fatal(err)}
 	if _,err=c.DeleteClient(3,"alice");err!=nil{t.Fatal(err)}
 }
 
