@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"bufio"
+	"encoding/json"
+	"net/http"
 	"os"
 	"runtime"
 	"strconv"
@@ -18,6 +20,37 @@ type hostSnapshot struct {
 	netRX, netTX uint64
 }
 var hostMetrics hostSnapshot
+
+type geoSnapshot struct {
+ City string `json:"city"`
+ Country string `json:"country_name"`
+ CountryCode string `json:"country_code"`
+ IP string `json:"ip"`
+ Provider string `json:"org"`
+}
+var geoCache struct {
+ sync.Mutex
+ until time.Time
+ value geoSnapshot
+}
+
+func serverGeo() geoSnapshot {
+ geoCache.Lock()
+ defer geoCache.Unlock()
+ if time.Now().Before(geoCache.until) { return geoCache.value }
+ value:=geoSnapshot{}
+ client:=http.Client{Timeout:2*time.Second}
+ if response,err:=client.Get("https://ipapi.co/json/");err==nil {
+  defer response.Body.Close()
+  if response.StatusCode==http.StatusOK { _=json.NewDecoder(response.Body).Decode(&value) }
+ }
+ // Cache both successful and failed lookups briefly to avoid hammering the provider.
+ ttl:=10*time.Minute
+ if value.IP!="" || value.CountryCode!="" { ttl=6*time.Hour }
+ geoCache.value=value
+ geoCache.until=time.Now().Add(ttl)
+ return value
+}
 
 func readHostMetrics() map[string]any {
 	now:=time.Now()
@@ -45,7 +78,13 @@ func readHostMetrics() map[string]any {
 	hostMetrics.mu.Unlock()
 	out["cpu"]=map[string]any{"percent":cpu}
 	out["network"]=map[string]any{"rxBytesPerSecond":rxRate,"txBytesPerSecond":txRate,"rxTotalBytes":rx,"txTotalBytes":tx}
-	out["location"]=map[string]any{"city":os.Getenv("AMIN_PANEL_LOCATION_CITY"),"country":os.Getenv("AMIN_PANEL_LOCATION_COUNTRY"),"countryCode":strings.ToUpper(os.Getenv("AMIN_PANEL_LOCATION_CODE")),"flag":countryFlag(os.Getenv("AMIN_PANEL_LOCATION_CODE")),"publicIP":os.Getenv("AMIN_PANEL_PUBLIC_IP"),"provider":os.Getenv("AMIN_PANEL_PROVIDER")}
+	geo:=serverGeo()
+ city:=os.Getenv("AMIN_PANEL_LOCATION_CITY");if city==""{city=geo.City}
+ country:=os.Getenv("AMIN_PANEL_LOCATION_COUNTRY");if country==""{country=geo.Country}
+ code:=strings.ToUpper(os.Getenv("AMIN_PANEL_LOCATION_CODE"));if code==""{code=strings.ToUpper(geo.CountryCode)}
+ publicIP:=os.Getenv("AMIN_PANEL_PUBLIC_IP");if publicIP==""{publicIP=geo.IP}
+ provider:=os.Getenv("AMIN_PANEL_PROVIDER");if provider==""{provider=geo.Provider}
+ out["location"]=map[string]any{"city":city,"country":country,"countryCode":code,"flag":countryFlag(code),"publicIP":publicIP,"provider":provider}
 	out["sampledAt"]=now.UTC().Format(time.RFC3339)
 	return out
 }
