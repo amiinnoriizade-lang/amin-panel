@@ -55,9 +55,16 @@ jobs:
         run: |
           mkdir -p ../../dist
           go build -trimpath -o ../../dist/amin-vpn-engine .
+      - name: Verify engine binary and generate checksum
+        run: |
+          test -x dist/amin-vpn-engine
+          ./dist/amin-vpn-engine -v
+          sha256sum dist/amin-vpn-engine > dist/amin-vpn-engine.sha256
       - name: Upload engine build
         uses: actions/upload-artifact@v4
         with:
           name: amin-vpn-engine-ubuntu-amd64
-          path: dist/amin-vpn-engine
+          path: |
+            dist/amin-vpn-engine
+            dist/amin-vpn-engine.sha256
           if-no-files-found: error
