@@ -53,6 +53,29 @@ func New() http.Handler {
 		out,e:=ec.DeleteInbound(id);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
 		writeJSON(w,http.StatusOK,out)
 	})))
+	mux.Handle("/api/v1/engine/clients",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
+	switch r.Method{
+	case http.MethodGet:
+		out,e:=ec.ListClients(1,100);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+		w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusOK);_,_=w.Write(out)
+	case http.MethodPost:
+		var in struct{InboundID int \`json:"inboundId"\`;Settings json.RawMessage \`json:"settings"\`}
+		if json.NewDecoder(r.Body).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client JSON"});return}
+		out,e:=ec.AddClient(in.InboundID,in.Settings);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+		w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusCreated);_,_=w.Write(out)
+	default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+	}
+	})))
+	mux.Handle("/api/v1/engine/clients/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.Method!=http.MethodDelete{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+		parts:=strings.Split(strings.TrimPrefix(r.URL.Path,"/api/v1/engine/clients/"),"/")
+		if len(parts)!=2{writeJSON(w,http.StatusBadRequest,response{"error":"expected inbound id and client id"});return}
+		id,e:=strconv.Atoi(parts[0]);if e!=nil||id<=0{writeJSON(w,http.StatusBadRequest,response{"error":"invalid inbound id"});return}
+		ec,e:=engine.FromEnv();if e!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
+		out,e:=ec.DeleteClient(id,parts[1]);if e!=nil{writeJSON(w,http.StatusBadGateway,response{"error":e.Error()});return}
+		w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusOK);_,_=w.Write(out)
+	})))
 	mux.Handle("/api/v1/overview",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){s:=db.Snapshot();writeJSON(w,http.StatusOK,response{"nodes":len(s.Nodes),"inbounds":len(s.Inbounds),"clients":len(s.Clients),"protocolAdaptersReady":0})})))
 	mux.Handle("/api/v1/nodes",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,db.Snapshot().Nodes);return}
