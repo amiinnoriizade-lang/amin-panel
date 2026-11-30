@@ -1,7 +1,7 @@
 name: Release packages
 on:
   push:
-    branches: ["integration/real-vpn-engine"]
+    branches: ["integration/real-vpn-engine", "feature/rgb-command-center-preview"]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
