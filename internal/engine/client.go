@@ -124,6 +124,27 @@ func (c *Client) AddClient(inboundID int,settings json.RawMessage)(json.RawMessa
 	form:=url.Values{};form.Set("id",strconv.Itoa(inboundID));form.Set("settings",string(settings))
 	return c.request(http.MethodPost,"/panel/api/inbounds/addClient",form)
 }
+func (c *Client) UpdateClient(inboundID int, clientID string, settings json.RawMessage) (json.RawMessage, error) {
+	if inboundID <= 0 || strings.TrimSpace(clientID) == "" || strings.Contains(clientID, "/") {
+		return nil, errors.New("invalid client identity")
+	}
+	if !json.Valid(settings) {
+		return nil, errors.New("client settings must be valid JSON")
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(settings, &obj); err != nil {
+		return nil, err
+	}
+	clients, ok := obj["clients"].([]any)
+	if !ok || len(clients) != 1 {
+		return nil, errors.New("settings must contain exactly one client")
+	}
+	form := url.Values{}
+	form.Set("id", strconv.Itoa(inboundID))
+	form.Set("settings", string(settings))
+	return c.request(http.MethodPost, "/panel/api/inbounds/updateClient/"+url.PathEscape(clientID), form)
+}
+
 func (c *Client) DeleteClient(inboundID int,clientID string)(json.RawMessage,error){
 	if inboundID<=0||strings.TrimSpace(clientID)==""||strings.Contains(clientID,"/"){return nil,errors.New("invalid client identity")}
 	form:=url.Values{}
