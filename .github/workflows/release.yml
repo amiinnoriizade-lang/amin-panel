@@ -2,6 +2,7 @@ name: Release packages
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -74,7 +75,15 @@ jobs:
           cp README.md LICENSE "dist/${PKG}/"
           tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
           sha256sum dist/amin-panel-linux-amd64.tar.gz dist/amin-vpn-engine > dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amin-panel-standalone-linux-amd64
+          path: |
+            dist/amin-panel-linux-amd64.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
       - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           generate_release_notes: true
           files: |
