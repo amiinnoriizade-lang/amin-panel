@@ -90,3 +90,17 @@ func TestClientLifecycleUsesRealEngineRoutes(t *testing.T){
 	if _,err=c.AddClient(3,settings);err!=nil{t.Fatal(err)}
 	if _,err=c.DeleteClient(3,"alice");err!=nil{t.Fatal(err)}
 }
+
+func TestAmneziaWGMapsToAWG(t *testing.T) {
+	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`));return}
+		if r.URL.Path!="/panel/panel/api/inbounds/add"{http.NotFound(w,r);return}
+		if err:=r.ParseForm();err!=nil{t.Error(err)}
+		if r.Form.Get("protocol")!="awg"{t.Errorf("engine protocol=%q, want awg",r.Form.Get("protocol"))}
+		_,_=w.Write([]byte(`{"success":true,"obj":{"id":12}}`))
+	}))
+	defer s.Close()
+	t.Setenv("AMIN_ENGINE_BASE_URL",s.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
+	if _,err=c.AddInbound(InboundInput{Name:"awg-test",Protocol:"amneziawg",Port:443,Enabled:true});err!=nil{t.Fatal(err)}
+}
