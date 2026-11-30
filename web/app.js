@@ -422,12 +422,12 @@ function openForm(kind){
   html=field("نام نمایشی نود","name")+field("IP عمومی / نمایشی نود","address")+field("آدرس اتصال Agent (برای تونل SSH مثلاً 127.0.0.1)","agentAddress","text",false,'placeholder="خالی = همان IP نود"')+field("پورت Agent","agentPort","number",true,'value="8787" min="1" max="65535"')+field("توکن امن Agent (حداقل ۳۲ نویسه)","agentToken","password",true,'minlength="32" autocomplete="new-password"')+'<label class="field check-field"><input name="agentTLS" type="checkbox"> اتصال Agent با HTTPS</label><p class="muted">HTTP فقط برای IP خصوصی یا localhost مجاز است. برای نود عمومی از HTTPS با گواهی معتبر استفاده کن.</p>';
  }else{
   const opts=protocolList.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("");
-  html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<label class="field">تنظیمات پروتکل (JSON)<textarea name="settings" rows="7"></textarea></label><label class="field">تنظیمات انتقال / TLS / Reality (JSON)<textarea name="streamSettings" rows="7"></textarea></label><label class="field">تنظیمات Sniffing (JSON)<textarea name="sniffing" rows="4"></textarea></label><p class="muted">برای VLESS، VMess، Trojan، Shadowsocks، AnyTLS و TUIC پیش‌فرض معتبر اولیه بارگذاری می‌شود. برای TLS، Reality، gRPC، WebSocket و پروتکل‌های پیشرفته، streamSettings را متناسب با سرور تنظیم کن.</p>';
+  html=field("نام اینباند","name")+'<label class="field">پروتکل<select name="protocol">'+opts+'</select></label>'+field("پورت","port","number",true,'min="1" max="65535"')+field("Listen IP (خالی = همه آدرس‌ها)","listen","text",false)+'<div class="form-grid"><label class="field">انتقال<select name="transport"><option value="tcp">TCP</option><option value="ws">WebSocket</option><option value="grpc">gRPC</option></select></label><label class="field">امنیت اتصال<select name="security"><option value="none">بدون TLS</option><option value="tls">TLS</option><option value="reality">Reality</option></select></label></div>'+field("SNI / دامنه","serverName","text",false)+field("مسیر WebSocket","wsPath","text",false,'value="/"')+field("Host Header","wsHost","text",false)+field("نام سرویس gRPC","serviceName","text",false)+field("Fingerprint","fingerprint","text",false,'value="chrome"')+field("Reality Public Key","publicKey","text",false)+field("Reality Short ID","shortId","text",false)+field("TLS Certificate File","certificateFile","text",false)+field("TLS Key File","keyFile","text",false)+field("Reality Private Key","privateKey","text",false)+'<details class="advanced-json"><summary>تنظیمات پیشرفته JSON (اختیاری)</summary><label class="field">Settings JSON<textarea name="settings" rows="5"></textarea></label><label class="field">Stream Settings JSON<textarea name="streamSettings" rows="5"></textarea></label><label class="field">Sniffing JSON<textarea name="sniffing" rows="3"></textarea></label></details><p class="muted">فرم ساده تنظیمات متداول را می‌سازد. برای TLS باید مسیر گواهی و کلید معتبر وارد شود؛ برای Reality کلید خصوصی سرور لازم است. پیش از استفاده، پورت و فایروال سرور را بررسی کن.</p>';
  }
  $("data-form").innerHTML=html+'<button class="primary" type="submit">ذخیره اطلاعات</button>';
  if(kind==="inbounds"){
   const protocolPicker=$("data-form").elements.protocol;
-  const applyDefaults=()=>{const d=inboundDefaults(protocolPicker.value);$("data-form").elements.settings.value=JSON.stringify(d.settings,null,2);$("data-form").elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);$("data-form").elements.sniffing.value=JSON.stringify(d.sniffing,null,2)};
+  const form=$("data-form");const applyDefaults=()=>{const d=inboundDefaults(protocolPicker.value);form.elements.settings.value=JSON.stringify(d.settings,null,2);form.elements.streamSettings.value=JSON.stringify(d.streamSettings,null,2);form.elements.sniffing.value=JSON.stringify(d.sniffing,null,2)};
   protocolPicker.addEventListener("change",applyDefaults);applyDefaults();
  }
  if(kind==="clients"){
@@ -459,7 +459,15 @@ function openForm(kind){
    obj.inboundId=Number(obj.inboundId);
   }else{
    obj.port=Number(obj.port);obj.enabled=true;
-   try{obj.settings=JSON.parse(obj.settings||"{}");obj.streamSettings=JSON.parse(obj.streamSettings||"{}");obj.sniffing=JSON.parse(obj.sniffing||"{}")}catch{$("modal-error").textContent="یکی از بخش‌های JSON تنظیمات معتبر نیست";return}
+   try{
+    obj.settings=JSON.parse(obj.settings||"{}");obj.streamSettings=JSON.parse(obj.streamSettings||"{}");obj.sniffing=JSON.parse(obj.sniffing||"{}");
+    const transport=obj.transport||"tcp",security=obj.security||"none",stream={network:transport,security};
+    if(transport==="ws")stream.wsSettings={path:obj.wsPath||"/",headers:obj.wsHost?{Host:obj.wsHost}:{}};
+    if(transport==="grpc")stream.grpcSettings={serviceName:obj.serviceName||"",multiMode:false};
+    if(security==="tls"){if(!obj.serverName||!obj.certificateFile||!obj.keyFile)throw Error("برای TLS دامنه، مسیر Certificate و مسیر Key الزامی است");stream.tlsSettings={serverName:obj.serverName,fingerprint:obj.fingerprint||"chrome",certificates:[{certificateFile:obj.certificateFile,keyFile:obj.keyFile}]};}
+    if(security==="reality"){if(!obj.serverName||!obj.privateKey)throw Error("برای Reality دامنه و Private Key الزامی است");stream.realitySettings={show:false,dest:obj.serverName+":443",xver:0,serverNames:[obj.serverName],privateKey:obj.privateKey,shortIds:obj.shortId?[obj.shortId]:[""],settings:{publicKey:obj.publicKey||"",fingerprint:obj.fingerprint||"chrome",serverName:obj.serverName,spiderX:"/"}};}
+    obj.streamSettings=stream;
+   }catch(err){$("modal-error").textContent=err.message||"تنظیمات JSON معتبر نیست";return}
   }
   try{
    const url=kind==="nodes"?"/api/v1/nodes":kind==="clients"?"/api/v1/engine/clients":"/api/v1/engine/inbounds";
