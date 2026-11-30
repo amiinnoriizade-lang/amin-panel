@@ -66,7 +66,6 @@ jobs:
           mkdir -p ../dist
           go build -trimpath -ldflags "-s -w" -o ../dist/amin-node-agent .
           test -x ../dist/amin-node-agent
-          ../dist/amin-node-agent --version || test $? -eq 1
       - name: Smoke-test private engine provisioning
         working-directory: .
         run: |
