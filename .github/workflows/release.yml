@@ -48,6 +48,20 @@ jobs:
           ENGINE_SHA="$(git -C engine/amin-vpn-engine rev-parse HEAD)"
           echo "Pinned AminUI engine source: $ENGINE_SHA"
           test "$ENGINE_SHA" = "de0919d5716198b28268e2c82fee3d8b85db0040"
+      - name: Add verified mirror fallback for PPTPD source archive
+        working-directory: engine/amin-vpn-engine
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("build/backend/build.sh")
+          s = p.read_text()
+          old = 'wget -q "https://downloads.sourceforge.net/project/poptop/pptpd/pptpd-1.4.0/pptpd-1.4.0.tar.gz" -O pptpd.tar.gz'
+          new = '''(wget -q --timeout=30 "https://downloads.sourceforge.net/project/poptop/pptpd/pptpd-1.4.0/pptpd-1.4.0.tar.gz" -O pptpd.tar.gz || wget -q --timeout=30 "https://fossies.org/linux/misc/old/pptpd-1.4.0.tar.gz" -O pptpd.tar.gz)
+          echo "8fcd8b8a42de2af59e9fe8cbaa9f894045c977f4d038bbd6346a8522bb7f06c0  pptpd.tar.gz" | sha256sum -c -'''
+          if old not in s:
+              raise SystemExit("Expected pinned PPTPD download command was not found; refusing an unsafe workflow patch")
+          p.write_text(s.replace(old, new, 1))
+          PY
       - name: Build bundled VPN daemons and Xray core
         working-directory: engine/amin-vpn-engine
         run: bash ./build.sh --geo-lean --skip-submodules
