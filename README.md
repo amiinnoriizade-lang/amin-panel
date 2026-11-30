@@ -1,26 +1,31 @@
 # AMIN PANEL
 
-Independent VPN and server management platform.
+Independent VPN and server management platform with a Persian RTL neon-electric administration interface.
 
-**This repository is the product source.** It is not a renamed AminUI frontend and does not embed AminUI as its panel or control plane.
+This is a separate repository and a native Go application. It does not embed AminUI as its panel or control plane.
 
-## Product direction
+## Implemented in the current development build
 
-- Native Go backend and independently designed web UI.
-- Dark RGB/neon visual language with electric/lightning accents, glass surfaces and readable customer pages.
-- Inbounds are created by the administrator; customer accounts are created from a selected inbound.
-- Multi-server management through authenticated, versioned node agents.
-- Protocol-specific account models: username/password where applicable, keys/peers for WireGuard and AmneziaWG, secrets for MTProto, and tunnel endpoints for GRE.
+- Native Go HTTP service and health endpoint.
+- First-run administrator setup and password login.
+- PBKDF2-HMAC-SHA256 password hashing and server-side expiring sessions.
+- Persistent JSON state with atomic file replacement.
+- Authenticated node metadata registration and inbound metadata definitions.
+- Responsive Persian RTL dashboard with neon/electric visual styling.
+- CI tests for authentication, setup-once behavior, protected API routes and native build.
+- systemd unit and local installer skeleton.
 
-## Protocol scope
+## Not implemented yet
 
-PPTP, L2TP RAW, L2TP/IPsec, OpenVPN, OpenConnect, SSTP, IKEv2, WireGuard, AmneziaWG, GRE, MTProto Proxy and SSH.
+The following are product targets, **not operational features in this build**:
 
-A protocol is not considered production-ready merely because it appears in the UI. Each adapter must pass dependency checks, inbound lifecycle, account/peer provisioning and revocation, health reporting, traffic/expiry enforcement where supported, backup/rollback, and a real client connection test.
+- Node agent enrollment, mutual authentication, heartbeats or remote command execution.
+- Actual VPN daemon installation, configuration or lifecycle management.
+- Client provisioning, revocation, online status, live speed or traffic accounting.
+- Working adapters for PPTP, L2TP RAW, L2TP/IPsec, OpenVPN, OpenConnect, SSTP, IKEv2, WireGuard, AmneziaWG, GRE, MTProto Proxy and SSH.
+- Production-grade rate limiting, MFA, audit logging, backup/restore and upgrade rollback.
 
-## Current status
-
-The repository is being established as an independent Go application. The first implementation milestone is the native service/API foundation and CI. Protocol adapters are deliberately marked unavailable until their lifecycle and end-to-end tests exist; no fake success responses are returned.
+The current inbound form stores a definition only; it does not start a VPN service. The UI intentionally labels all protocols as awaiting real adapters. Do not use this build to sell or serve customer VPN accounts.
 
 ## Development
 
@@ -31,12 +36,14 @@ go test ./...
 go run ./cmd/amin-panel
 ```
 
-By default the service listens on `127.0.0.1:8090`. Set `AMIN_PANEL_ADDR` to change it.
+By default the service listens on `127.0.0.1:8090`. Set `AMIN_PANEL_ADDR` to change it. State is stored at `/var/lib/amin-panel/state.json`; set `AMIN_PANEL_DATA` for local development.
 
-## Security
+Open the panel over HTTPS. On first visit, create the initial administrator account. Passwords must be at least 12 characters. The session cookie is Secure and will not be sent over plain HTTP.
 
-Do not expose the development server directly to the internet. Production deployment must use TLS, secure secret storage, CSRF/origin protection, rate limiting, audited administrator actions, and a tested backup/restore procedure.
+## Installation status
+
+A hardened systemd unit and installer skeleton are included. A release package is not yet declared production-ready; the operational protocol adapters and security hardening listed above must pass tests first.
 
 ## License
 
-See [LICENSE](LICENSE).
+GNU GPL-3.0-or-later. See [LICENSE](LICENSE).
