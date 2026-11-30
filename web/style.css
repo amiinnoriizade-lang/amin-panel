@@ -63,3 +63,14 @@ body{background:radial-gradient(ellipse at 12% 18%,#13266a 0,transparent 30%),ra
 .world-map{position:relative}
 .world-outline{position:absolute;inset:4% 2%;width:96%;height:88%;object-fit:contain;opacity:.76;filter:brightness(0) saturate(100%) invert(65%) sepia(90%) saturate(1700%) hue-rotate(155deg) brightness(105%) drop-shadow(0 0 7px #00dfff)}
 .world-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+/* Private QR + subscription controls */
+.share-dialog{display:grid;gap:14px;padding:8px 0}
+.qr-box{width:240px;min-height:240px;margin:0 auto;padding:10px;background:#fff;border:2px solid #00eaff;border-radius:14px;display:grid;place-items:center;box-shadow:0 0 24px #00dfff66}
+.qr-box img,.qr-box canvas{max-width:220px!important;height:auto!important}
+.share-dialog textarea{width:100%;direction:ltr;text-align:left;background:#050d20;color:#b9faff;border:1px solid #277dff;border-radius:10px;padding:10px;overflow-wrap:anywhere}
+.share-actions{display:flex;gap:10px;flex-wrap:wrap}
+.share-actions button{flex:1}
+.map-route-live{fill:none;stroke:#00eaff;stroke-width:2.5;stroke-dasharray:8 8;filter:drop-shadow(0 0 5px #00eaff);animation:routeDash 5s linear infinite}
+.map-node-pin{fill:#ff40d1;stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 9px #ff35d5);animation:nodePulse 1.8s ease-in-out infinite alternate}
+.map-server-pin{fill:#00ffab;stroke:#fff;stroke-width:3;filter:drop-shadow(0 0 12px #00ffab);animation:nodePulse 1.4s ease-in-out infinite alternate}
