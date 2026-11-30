@@ -41,3 +41,22 @@ func TestAddInboundValidatesProtocolAndJSON(t *testing.T){
 	_,err=c.AddInbound(InboundInput{Name:"vpn",Protocol:"pptp",Port:443,Settings:json.RawMessage("{")})
 	if err==nil{t.Fatal("expected invalid JSON error")}
 }
+
+
+func TestRawL2TPMapsToEngineL2TPSettings(t *testing.T){
+	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(\`{"success":true}\`));return}
+		if r.URL.Path!="/panel/panel/api/inbounds/add"{http.NotFound(w,r);return}
+		if err:=r.ParseForm();err!=nil{t.Error(err)}
+		if r.Form.Get("protocol")!="l2tp"{t.Errorf("protocol sent as %q",r.Form.Get("protocol"))}
+		var settings map[string]any
+		if err:=json.Unmarshal([]byte(r.Form.Get("settings")),&settings);err!=nil{t.Error(err)}
+		if settings["allowRaw"]!=true{t.Errorf("expected allowRaw=true, got %#v",settings["allowRaw"])}
+		_,_=w.Write([]byte(\`{"success":true,"obj":{"id":12,"protocol":"l2tp"}}\`))
+	}))
+	defer s.Close()
+	t.Setenv("AMIN_ENGINE_BASE_URL",s.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
+	_,err=c.AddInbound(InboundInput{Name:"raw-l2tp",Protocol:"l2tp-raw",Port:1701,Enabled:true})
+	if err!=nil{t.Fatal(err)}
+}
