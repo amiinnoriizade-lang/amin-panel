@@ -472,18 +472,48 @@ async function createSubscription(x){
  }catch(e){alert("ساخت اشتراک ناموفق بود: "+e.message)}
 }
 async function renderSubscriptions(){
- const wrap=$("view");wrap.replaceChildren();
- try{subscriptions=await api("/api/v1/subscriptions")}catch(e){const p=document.createElement("div");p.className="empty";p.textContent="دریافت اشتراک‌ها ناموفق بود: "+e.message;wrap.append(p);return}
- if(!subscriptions.length){const p=document.createElement("div");p.className="empty";p.textContent="هنوز اشتراکی ساخته نشده است. از بخش کاربران، «ساخت اشتراک» را بزنید.";wrap.append(p);return}
- const t=document.createElement("table");t.className="data-table";const h=document.createElement("thead"),hr=document.createElement("tr");
- ["نام اشتراک","تاریخ ساخت","آدرس","عملیات"].forEach(x=>{const th=document.createElement("th");th.textContent=x;hr.append(th)});h.append(hr);t.append(h);
- const b=document.createElement("tbody");subscriptions.forEach(s=>{const tr=document.createElement("tr"),url=window.location.origin+"/sub/"+s.token;
-  [s.name,new Date(s.createdAt).toLocaleString("fa-IR"),url].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.append(td)});
-  const td=document.createElement("td"),copy=document.createElement("button"),qr=document.createElement("button"),del=document.createElement("button");
-  copy.textContent="کپی";copy.onclick=async()=>{const ok=await copyText(url);copy.textContent=ok?"کپی شد":"ناموفق"};
-  qr.textContent="نمایش QR";qr.onclick=()=>showConnectionDialog(url,"آدرس اشتراک "+s.name);
-  del.textContent="لغو اشتراک";del.onclick=async()=>{if(!confirm("این آدرس اشتراک باطل شود؟"))return;try{await api("/api/v1/subscriptions/"+s.token,{method:"DELETE",body:"{}"});renderSubscriptions()}catch(e){alert(e.message)}};
-  td.append(copy,qr,del);tr.append(td);b.append(tr)});t.append(b);wrap.append(t);
+ const wrap=$("view");wrap.replaceChildren();wrap.classList.add("subscriptions-view");
+ let list=[];
+ try{list=await api("/api/v1/subscriptions");subscriptions=Array.isArray(list)?list:[]}catch(e){
+  const p=document.createElement("div");p.className="empty subscription-empty";p.textContent="دریافت اشتراک‌ها ناموفق بود: "+e.message;wrap.append(p);return
+ }
+ const head=document.createElement("section");head.className="subscription-hero";
+ const intro=document.createElement("div");intro.className="subscription-intro";
+ const eyebrow=document.createElement("small");eyebrow.textContent="AMIN SECURE ACCESS";
+ const title=document.createElement("h2");title.textContent="مرکز اشتراک‌های امن";
+ const desc=document.createElement("p");desc.textContent="لینک‌های اتصال کاربران را مدیریت، کپی و به‌صورت QR به اشتراک بگذارید.";
+ intro.append(eyebrow,title,desc);
+ const count=document.createElement("div");count.className="subscription-total";
+ const num=document.createElement("strong");num.textContent=String(subscriptions.length).replace(/\\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+ const cap=document.createElement("span");cap.textContent="اشتراک فعال";
+ count.append(num,cap);head.append(intro,count);wrap.append(head);
+ const tools=document.createElement("div");tools.className="subscription-toolbar";
+ const label=document.createElement("div");label.innerHTML="<b>اشتراک‌های شما</b><small>مدیریت دسترسی و لینک‌های اتصال</small>";
+ const refresh=document.createElement("button");refresh.className="secondary";refresh.textContent="↻ تازه‌سازی";refresh.onclick=()=>renderSubscriptions();
+ tools.append(label,refresh);wrap.append(tools);
+ if(!subscriptions.length){const empty=document.createElement("div");empty.className="empty subscription-empty";empty.textContent="هنوز اشتراکی ساخته نشده است. از بخش کاربران، «ساخت اشتراک» را انتخاب کنید.";wrap.append(empty);return}
+ const grid=document.createElement("div");grid.className="subscription-grid";
+ subscriptions.forEach(sub=>{
+  const url=window.location.origin+"/sub/"+encodeURIComponent(sub.token);
+  const card=document.createElement("article");card.className="subscription-card";
+  const top=document.createElement("div");top.className="subscription-card-top";
+  const icon=document.createElement("span");icon.className="subscription-icon";icon.textContent="▣";
+  const meta=document.createElement("div");meta.className="subscription-meta";
+  const name=document.createElement("h3");name.textContent=sub.name||"اشتراک بدون نام";
+  const date=document.createElement("small");date.textContent="ایجاد شده · "+(sub.createdAt?new Date(sub.createdAt).toLocaleString("fa-IR"):"—");
+  meta.append(name,date);const status=document.createElement("span");status.className="subscription-status";status.textContent="آماده اتصال";
+  top.append(icon,meta,status);
+  const linkbox=document.createElement("div");linkbox.className="subscription-link";
+  const linklabel=document.createElement("small");linklabel.textContent="آدرس اختصاصی اشتراک";
+  const link=document.createElement("code");link.textContent=url;link.dir="ltr";
+  linkbox.append(linklabel,link);
+  const actions=document.createElement("div");actions.className="subscription-actions";
+  const copy=document.createElement("button");copy.className="primary";copy.textContent="کپی لینک";copy.onclick=async()=>{const ok=await copyText(url);copy.textContent=ok?"✓ کپی شد":"کپی ناموفق";setTimeout(()=>copy.textContent="کپی لینک",1600)};
+  const qr=document.createElement("button");qr.className="secondary";qr.textContent="نمایش QR";qr.onclick=()=>showConnectionDialog(url,"آدرس اشتراک "+(sub.name||""));
+  const del=document.createElement("button");del.className="danger";del.textContent="لغو دسترسی";del.onclick=async()=>{if(!confirm("این آدرس اشتراک باطل شود؟"))return;del.disabled=true;try{await api("/api/v1/subscriptions/"+encodeURIComponent(sub.token),{method:"DELETE",body:"{}"});await renderSubscriptions()}catch(e){alert(e.message);del.disabled=false}};
+  actions.append(copy,qr,del);card.append(top,linkbox,actions);grid.append(card)
+ });
+ wrap.append(grid)
 }
 function renderProtocols(){const root=$("protocol-grid");root.replaceChildren();protocolList.forEach(([id,name])=>{const c=document.createElement("article");c.className="protocol";const b=document.createElement("b");b.textContent=name;const s=document.createElement("small");s.textContent="در انتظار تکمیل اتصال عملیاتی";const p=document.createElement("p");p.textContent="موتور اصلی این پروتکل در کد منبع متصل شده است؛ فعال‌سازی نهایی از طریق نصب موتور و تست اتصال واقعی انجام می‌شود.";c.append(b,s,p);root.append(c)})}
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{page=b.dataset.page;activeNode=null;render()}));
