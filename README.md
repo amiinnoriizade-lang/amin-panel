@@ -10,10 +10,10 @@ This is a separate native Go application. AminUI is integrated as the actual VPN
 - Per-source throttling after eight failed administrator logins within a five-minute window.
 - Persistent JSON state with detached snapshots, private file permissions and atomic replacement.
 - Persian RTL neon/electric dashboard.
-- Authenticated AminUI engine API bridge for real inbound list/create/delete and client list/create/update/delete.
+- Authenticated AminUI engine API bridge for real inbound list/create/update/delete and client list/create/update/delete.
 - Protocol-aware client identity mapping and structured credential, enable, quota, expiry, IP-limit and comment fields.
 - AminUI online-client and last-online lookups, plus five-second traffic-counter sampling with estimated upload/download rates.
-- Node metadata registration and restricted read-only agent health probes (private/loopback HTTP or HTTPS).
+- Node metadata registration, restricted read-only agent health probes and safe node metadata deletion (private/loopback HTTP or HTTPS).
 - CI coverage for Go tests, frontend syntax, installer shell syntax and native panel build.
 
 ## Still incomplete — not production-ready
