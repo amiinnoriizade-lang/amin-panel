@@ -115,32 +115,48 @@ func (c *Client) ListClients(page,size int)(json.RawMessage,error){
 	if page<1{page=1};if size<1||size>200{size=100}
 	return c.request(http.MethodGet,fmt.Sprintf("/panel/api/clients/list?page=%d&size=%d",page,size),nil)
 }
-func (c *Client) AddClient(inboundID int,settings json.RawMessage)(json.RawMessage,error){
-	if inboundID<=0{return nil,errors.New("invalid inbound id")}
-	if !json.Valid(settings){return nil,errors.New("client settings must be valid JSON")}
-	var obj map[string]any
-	if err:=json.Unmarshal(settings,&obj);err!=nil{return nil,err}
-	clients,ok:=obj["clients"].([]any);if !ok||len(clients)==0{return nil,errors.New("settings must contain a non-empty clients array")}
-	form:=url.Values{};form.Set("id",strconv.Itoa(inboundID));form.Set("settings",string(settings))
-	return c.request(http.MethodPost,"/panel/api/inbounds/addClient",form)
+func (c *Client) inboundProtocol(inboundID int) (string, error) {
+	if inboundID <= 0 { return "", errors.New("invalid inbound id") }
+	rows, err := c.ListInbounds()
+	if err != nil { return "", err }
+	for _, raw := range rows {
+		var inbound struct { ID int `json:"id"`; Protocol string `json:"protocol"` }
+		if json.Unmarshal(raw, &inbound) == nil && inbound.ID == inboundID && inbound.Protocol != "" {
+			return inbound.Protocol, nil
+		}
+	}
+	return "", fmt.Errorf("inbound %d was not found on the VPN engine", inboundID)
 }
+
+func (c *Client) AddClient(inboundID int, settings json.RawMessage) (json.RawMessage, error) {
+	if !json.Valid(settings) { return nil, errors.New("client settings must be valid JSON") }
+	var obj map[string]any
+	if err := json.Unmarshal(settings, &obj); err != nil { return nil, err }
+	clients, ok := obj["clients"].([]any)
+	if !ok || len(clients) == 0 { return nil, errors.New("settings must contain a non-empty clients array") }
+	protocol, err := c.inboundProtocol(inboundID)
+	if err != nil { return nil, err }
+	form := url.Values{}
+	form.Set("id", strconv.Itoa(inboundID))
+	form.Set("protocol", protocol)
+	form.Set("settings", string(settings))
+	return c.request(http.MethodPost, "/panel/api/inbounds/addClient", form)
+}
+
 func (c *Client) UpdateClient(inboundID int, clientID string, settings json.RawMessage) (json.RawMessage, error) {
 	if inboundID <= 0 || strings.TrimSpace(clientID) == "" || strings.Contains(clientID, "/") {
 		return nil, errors.New("invalid client identity")
 	}
-	if !json.Valid(settings) {
-		return nil, errors.New("client settings must be valid JSON")
-	}
+	if !json.Valid(settings) { return nil, errors.New("client settings must be valid JSON") }
 	var obj map[string]any
-	if err := json.Unmarshal(settings, &obj); err != nil {
-		return nil, err
-	}
+	if err := json.Unmarshal(settings, &obj); err != nil { return nil, err }
 	clients, ok := obj["clients"].([]any)
-	if !ok || len(clients) != 1 {
-		return nil, errors.New("settings must contain exactly one client")
-	}
+	if !ok || len(clients) != 1 { return nil, errors.New("settings must contain exactly one client") }
+	protocol, err := c.inboundProtocol(inboundID)
+	if err != nil { return nil, err }
 	form := url.Values{}
 	form.Set("id", strconv.Itoa(inboundID))
+	form.Set("protocol", protocol)
 	form.Set("settings", string(settings))
 	return c.request(http.MethodPost, "/panel/api/inbounds/updateClient/"+url.PathEscape(clientID), form)
 }
