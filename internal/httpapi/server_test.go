@@ -2,10 +2,14 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"net"
 	"testing"
+
+	"github.com/amiinnoriizade-lang/amin-panel/internal/store"
 )
 
 func TestAgentAddressPolicy(t *testing.T) {
@@ -19,6 +23,52 @@ func TestAgentAddressPolicy(t *testing.T) {
 		t.Run(tc.name,func(t *testing.T){
 			if got:=agentAddressAllowed(net.ParseIP(tc.ip),tc.tls);got!=tc.want{t.Fatalf("agentAddressAllowed(%q,%v)=%v want %v",tc.ip,tc.tls,got,tc.want)}
 		})
+	}
+}
+
+func TestNodeHealthProbeUpdatesStoredNodeStatus(t *testing.T) {
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health" { http.NotFound(w,r); return }
+		_, _ = w.Write([]byte("{\"ok\":true,\"version\":\"0.2.1\"}"))
+	}))
+	defer agent.Close()
+	port := agent.Listener.Addr().(*net.TCPAddr).Port
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
+	h := New()
+
+	setup := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader("{\"username\":\"admin\",\"password\":\"long-enough-test-password\"}"))
+	setupRec := httptest.NewRecorder()
+	h.ServeHTTP(setupRec, setup)
+	if setupRec.Code != http.StatusCreated { t.Fatalf("setup status=%d body=%s",setupRec.Code,setupRec.Body.String()) }
+	cookies := setupRec.Result().Cookies()
+	if len(cookies)==0 { t.Fatal("setup did not issue a session cookie") }
+	sessionCookie := "amin_session="+cookies[0].Value
+
+	body := fmt.Sprintf("{\"name\":\"test-node\",\"address\":\"45.39.33.48\",\"agentAddress\":\"127.0.0.1\",\"agentPort\":%d}",port)
+	create := httptest.NewRequest(http.MethodPost,"/api/v1/nodes",strings.NewReader(body))
+	create.Header.Set("Cookie",sessionCookie)
+	create.Header.Set("X-AMIN-REQUEST","1")
+	createRec := httptest.NewRecorder()
+	h.ServeHTTP(createRec,create)
+	if createRec.Code != http.StatusCreated { t.Fatalf("create status=%d body=%s",createRec.Code,createRec.Body.String()) }
+	var created store.Node
+	if err:=json.Unmarshal(createRec.Body.Bytes(),&created);err!=nil{t.Fatal(err)}
+	if created.ID==""{t.Fatal("created node has no id")}
+
+	check := httptest.NewRequest(http.MethodGet,"/api/v1/nodes/"+created.ID+"/health",nil)
+	check.Header.Set("Cookie",sessionCookie)
+	checkRec := httptest.NewRecorder()
+	h.ServeHTTP(checkRec,check)
+	if checkRec.Code != http.StatusOK { t.Fatalf("health status=%d body=%s",checkRec.Code,checkRec.Body.String()) }
+
+	list := httptest.NewRequest(http.MethodGet,"/api/v1/nodes",nil)
+	list.Header.Set("Cookie",sessionCookie)
+	listRec := httptest.NewRecorder()
+	h.ServeHTTP(listRec,list)
+	var rows []store.Node
+	if err:=json.Unmarshal(listRec.Body.Bytes(),&rows);err!=nil{t.Fatal(err)}
+	if len(rows)!=1||rows[0].Status!="online"||rows[0].AgentVersion!="0.2.1"||rows[0].LastSeen==nil {
+		t.Fatalf("node health was not persisted: %#v",rows)
 	}
 }
 
