@@ -107,7 +107,7 @@ func approveShopOrder(w http.ResponseWriter,r *http.Request,db *store.Store){
 	id:=r.PathValue("id");if shopPublicURL()==""{writeJSON(w,http.StatusPreconditionRequired,response{"error":"set AMIN_PANEL_PUBLIC_URL to an HTTPS URL before approving shop orders"});return}
 	snapshot:=db.Snapshot();var order *store.ShopOrder;for _,o:=range snapshot.ShopOrders{if o.ID==id{copy:=o;order=&copy;break}}
 	if order==nil{writeJSON(w,http.StatusNotFound,response{"error":"order not found"});return}
-	if order.Status=="delivered"{writeJSON(w,http.StatusOK,map[string]any{"status":order.Status,"subscriptionUrl":shopPublicURL()+"/sub/"+order.SubscriptionToken});return}
+	if order.Status=="delivered"{writeJSON(w,http.StatusOK,map[string]any{"status":order.Status,"subscriptionUrl":shopPublicURL()+"/sub/"+order.SubscriptionToken,"subscriptionPageUrl":shopPublicURL()+"/subscription/"+order.SubscriptionToken});return}
 	if order.ReceiptFileID==""||(order.Status!="awaiting_review"&&order.Status!="provisioning_failed"&&!(order.Status=="provisioning"&&time.Since(order.UpdatedAt)>5*time.Minute)){writeJSON(w,http.StatusConflict,response{"error":"order is not ready for approval or is already provisioning"});return}
 	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not list VPN inbounds"});return}
 	var inbound map[string]any;for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil&&int(numericValue(v["id"]))==order.InboundID{inbound=v;break}}
@@ -132,7 +132,7 @@ func approveShopOrder(w http.ResponseWriter,r *http.Request,db *store.Store){
 	sub:=store.Subscription{Token:token,Name:order.ClientName,Content:content,InboundID:order.InboundID,Identity:order.ClientIdentity,CreatedAt:time.Now().UTC()}
 	err=db.Update(func(st *store.State)error{for i:=range st.ShopOrders{o:=&st.ShopOrders[i];if o.ID!=id{return nil};if o.Status!="provisioning"{return errors.New("order state changed during provisioning")};if o.SubscriptionToken==""{o.SubscriptionToken=token;st.Subscriptions=append(st.Subscriptions,sub)};o.Status="delivered";o.Error="";o.UpdatedAt=time.Now().UTC();*order=*o;return nil};return os.ErrNotExist})
 	if err!=nil{failShopOrder(db,id,err);writeJSON(w,http.StatusInternalServerError,response{"error":"client was provisioned but order finalization failed: "+err.Error()});return}
-	writeJSON(w,http.StatusOK,map[string]any{"status":"delivered","orderId":id,"subscriptionUrl":shopPublicURL()+"/sub/"+order.SubscriptionToken,"subscriptionToken":order.SubscriptionToken,"clientIdentity":order.ClientIdentity})
+	writeJSON(w,http.StatusOK,map[string]any{"status":"delivered","orderId":id,"subscriptionUrl":shopPublicURL()+"/sub/"+order.SubscriptionToken,"subscriptionPageUrl":shopPublicURL()+"/subscription/"+order.SubscriptionToken,"subscriptionToken":order.SubscriptionToken})
 }
 func shopPublicURLHost()string{u,_:=url.Parse(shopPublicURL());if u==nil{return ""};return u.Host}
 func failShopOrder(db *store.Store,id string,cause error){_ = db.Update(func(st *store.State)error{for i:=range st.ShopOrders{if st.ShopOrders[i].ID==id{st.ShopOrders[i].Status="provisioning_failed";st.ShopOrders[i].Error=cause.Error();st.ShopOrders[i].UpdatedAt=time.Now().UTC();return nil}};return os.ErrNotExist})}
