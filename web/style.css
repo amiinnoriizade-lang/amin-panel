@@ -261,6 +261,7 @@ footer span{color:#4d9cbd}
 .subscription-meta h3{margin:0;color:#f2f7ff;font-size:14px;overflow-wrap:anywhere}
 .subscription-meta small{color:#8aa6ce;font-size:10px}
 .subscription-status{flex:0 0 auto;padding:5px 9px;border:1px solid #00e58a77;border-radius:20px;color:#36f3a5;background:#00e58a12;font-size:9px}
+.subscription-status.is-inactive{border-color:#ff5b8a88;color:#ff9ab7;background:#ff477a16}
 .subscription-link{display:grid;gap:8px;margin:16px 0 13px;padding:12px;border:1px solid #254d8d;border-radius:12px;background:#030b20}
 .subscription-link small{color:#79a6e4;font-size:10px}
 .subscription-link code{display:block;max-width:100%;overflow-wrap:anywhere;white-space:normal;color:#63eaff;font-size:11px;line-height:1.7}
