@@ -88,7 +88,8 @@ func New() http.Handler {
 	 sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return}
 	 switch r.Method{
 	 case http.MethodGet:
-	  rows:=make([]map[string]any,0);for _,sub:=range db.Snapshot().Subscriptions{if sub.ResellerID==sess.resellerID{rows=append(rows,map[string]any{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})}};writeJSON(w,http.StatusOK,rows)
+	  snapshot:=db.Snapshot();var engineRows []json.RawMessage;engineErr:=error(nil);ec,e:=engine.FromEnv();if e!=nil{engineErr=e}else{engineRows,engineErr=ec.ListInbounds()}
+	  rows:=make([]map[string]any,0);for _,sub:=range snapshot.Subscriptions{if sub.ResellerID!=sess.resellerID{continue};row:=map[string]any{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt,"status":"unavailable"};if engineErr==nil{inbound,client:=findSubscriptionClientInRows(engineRows,sub.InboundID,sub.Identity);if inbound==nil||client==nil{row["status"]="missing"}else{row["status"]=subscriptionStatus(inbound,client,time.Now());up,down:=subscriptionUsage(inbound,client);row["usedBytes"]=up+down;row["expiryTime"]=numericValue(client["expiryTime"])}};rows=append(rows,row)};writeJSON(w,http.StatusOK,rows)
 	 case http.MethodPost:
 	  var in struct{Name string `json:"name"`;Content string `json:"content"`;InboundID int `json:"inboundId"`;Identity string `json:"identity"`}
 	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&in)!=nil||strings.TrimSpace(in.Name)==""||len(in.Name)>100||len(strings.TrimSpace(in.Content))<8||len(in.Content)>48<<10||in.InboundID<=0||strings.TrimSpace(in.Identity)==""||strings.Contains(in.Identity,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"invalid reseller subscription request"});return}
