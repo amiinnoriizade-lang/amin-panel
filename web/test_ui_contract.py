@@ -41,9 +41,11 @@ class DashboardContract(unittest.TestCase):
                       "public-sub-content", "subscription-list"):
             self.assertIn(value, self.html + self.js)
 
-    def test_no_external_script_or_image_dependency(self):
+    def test_external_city_photo_is_attributed_and_scripts_are_local(self):
         self.assertNotRegex(self.html, r'<script[^>]+src="https?://')
-        self.assertNotRegex(self.html, r'<img[^>]+src="https?://')
+        self.assertIn("upload.wikimedia.org/wikipedia/commons/6/6b/Magere_Brug_in_Amsterdam.jpg", self.html)
+        self.assertIn("Heinz-Josef Lücking", self.html)
+        self.assertIn("CC BY-SA 3.0", self.html)
 
 if __name__ == "__main__":
     unittest.main()
