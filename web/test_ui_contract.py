@@ -41,11 +41,20 @@ class DashboardContract(unittest.TestCase):
                       "public-sub-content", "subscription-list"):
             self.assertIn(value, self.html + self.js)
 
-    def test_external_city_photo_is_attributed_and_scripts_are_local(self):
-        self.assertNotRegex(self.html, r'<script[^>]+src="https?://')
-        self.assertIn("upload.wikimedia.org/wikipedia/commons/6/6b/Magere_Brug_in_Amsterdam.jpg", self.html)
-        self.assertIn("Heinz-Josef Lücking", self.html)
-        self.assertIn("CC BY-SA 3.0", self.html)
+    def test_server_location_comes_from_server_public_ip(self):
+        self.assertIn('GET /api/v1/server/location', (ROOT.parent / "internal/httpapi/server.go").read_text(encoding="utf-8"))
+        self.assertIn('https://ipwho.is/', (ROOT.parent / "internal/httpapi/location.go").read_text(encoding="utf-8"))
+        self.assertIn('optional("/api/v1/server/location")', self.js)
+        self.assertIn('countryFlag(d.countryCode)', self.js)
+        self.assertIn('id="server-ip"', self.html)
+        self.assertNotIn('countryCode","countryCode"', self.js)
+        self.assertNotIn("Amsterdam", self.html + self.js)
+        self.assertNotIn("upload.wikimedia.org", self.html + self.js)
+
+    def test_node_form_does_not_require_manual_geolocation(self):
+        self.assertNotIn('field("کشور محل سرور","country")', self.js)
+        self.assertNotIn('field("کد کشور دوحرفی', self.js)
+        self.assertIn('field("آدرس IP نود","address")', self.js)
 
 if __name__ == "__main__":
     unittest.main()
