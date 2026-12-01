@@ -42,7 +42,7 @@ class DashboardContract(unittest.TestCase):
             self.assertIn(value, self.html + self.js)
 
     def test_server_location_comes_from_server_public_ip(self):
-        self.assertIn('GET /api/v1/server/location', (ROOT.parent / "internal/httpapi/server.go").read_text(encoding="utf-8"))
+        self.assertIn('mux.Handle("/api/v1/server/location"', (ROOT.parent / "internal/httpapi/server.go").read_text(encoding="utf-8"))
         self.assertIn('https://ipwho.is/', (ROOT.parent / "internal/httpapi/location.go").read_text(encoding="utf-8"))
         self.assertIn('optional("/api/v1/server/location")', self.js)
         self.assertIn('countryFlag(d.countryCode)', self.js)
