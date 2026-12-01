@@ -52,7 +52,36 @@ func New() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
 	mux.HandleFunc("POST /api/v1/auth/login",auth.login)
 	mux.HandleFunc("POST /api/v1/auth/logout",auth.logout)
-		mux.Handle("/api/v1/resellers",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		mux.Handle("/api/v1/reseller/me",auth.requireReseller(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 if r.Method!=http.MethodGet{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	 sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return}
+	 for _,v:=range db.Snapshot().Resellers{if v.ID==sess.resellerID{writeJSON(w,http.StatusOK,resellerPublicView(v));return}}
+	 writeJSON(w,http.StatusUnauthorized,response{"error":"reseller account no longer exists"})
+	})))
+	mux.Handle("/api/v1/reseller/inbounds",auth.requireReseller(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 if r.Method!=http.MethodGet{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	 sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return}
+	 var resellerProfile *store.Reseller;for _,v:=range db.Snapshot().Resellers{if v.ID==sess.resellerID{copy:=v;resellerProfile=&copy;break}}
+	 if resellerProfile==nil||!resellerProfile.Enable{writeJSON(w,http.StatusForbidden,response{"error":"reseller account is disabled"});return}
+	 ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not list VPN inbounds"});return}
+	 allowed:=map[int]bool{};for _,id:=range resellerProfile.InboundIDs{allowed[id]=true};out:=make([]map[string]any,0)
+	 for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)!=nil{continue};id:=int(numericValue(v["id"]));if !allowed[id]{continue};settings:=objectValue(v["settings"]);delete(settings,"clients");v["settings"]=settings;delete(v,"clientStats");out=append(out,v)}
+	 writeJSON(w,http.StatusOK,out)
+	})))
+	mux.Handle("/api/v1/reseller/clients",auth.requireReseller(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 if r.Method!=http.MethodGet{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	 sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return}
+	 snapshot:=db.Snapshot();var profile *store.Reseller;for _,v:=range snapshot.Resellers{if v.ID==sess.resellerID{copy:=v;profile=&copy;break}}
+	 if profile==nil||!profile.Enable{writeJSON(w,http.StatusForbidden,response{"error":"reseller account is disabled"});return}
+	 ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};inbounds,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not list VPN clients"});return}
+	 allowed:=map[int]bool{};for _,id:=range profile.InboundIDs{allowed[id]=true}
+	 all:=flattenEngineClients(inbounds,nil,nil,false);owned:=map[string]store.ResellerClient{};for _,v:=range snapshot.ResellerClients{if v.ResellerID==sess.resellerID{owned[strconv.Itoa(v.InboundID)+":"+v.Identity]=v}}
+	 out:=make([]map[string]any,0);updates:=map[string]int64{}
+	 for _,row:=range all{id:=int(numericValue(row["inboundId"]));if !allowed[id]{continue};identity:=stringValue(row["identity"]);key:=strconv.Itoa(id)+":"+identity;owner,ok:=owned[key];if !ok{continue};used:=numericValue(row["up"])+numericValue(row["down"]);if int64(used)>owner.ConsumedBytes{owner.ConsumedBytes=int64(used);updates[key]=owner.ConsumedBytes};row["chargedBytes"]=owner.ChargedBytes;row["consumedBytes"]=owner.ConsumedBytes;out=append(out,row)}
+	 if len(updates)>0{_ = db.Update(func(st *store.State)error{for i:=range st.ResellerClients{if st.ResellerClients[i].ResellerID!=sess.resellerID{continue};key:=strconv.Itoa(st.ResellerClients[i].InboundID)+":"+st.ResellerClients[i].Identity;if value,ok:=updates[key];ok&&value>st.ResellerClients[i].ConsumedBytes{st.ResellerClients[i].ConsumedBytes=value}};return nil})}
+	 writeJSON(w,http.StatusOK,out)
+	})))
+	mux.Handle("/api/v1/resellers",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 switch r.Method{
 	 case http.MethodGet:
 	  rows:=make([]map[string]any,0);for _,v:=range db.Snapshot().Resellers{rows=append(rows,resellerPublicView(v))};writeJSON(w,http.StatusOK,rows)
