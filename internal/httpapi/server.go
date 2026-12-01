@@ -54,7 +54,21 @@ func New() http.Handler {
 		mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 switch r.Method{
 	 case http.MethodGet:
-	  rows:=make([]map[string]any,0);for _,sub:=range db.Snapshot().Subscriptions{rows=append(rows,map[string]any{"token":sub.Token,"name":sub.Name,"inboundId":sub.InboundID,"createdAt":sub.CreatedAt})};writeJSON(w,http.StatusOK,rows)
+	  snapshot:=db.Snapshot();rows:=make([]map[string]any,0,len(snapshot.Subscriptions))
+	  var engineRows []json.RawMessage;engineErr:=error(nil)
+	  ec,configureErr:=engine.FromEnv();if configureErr!=nil{engineErr=configureErr}else{engineRows,engineErr=ec.ListInbounds()}
+	  for _,sub:=range snapshot.Subscriptions{
+	   row:=map[string]any{"token":sub.Token,"name":sub.Name,"inboundId":sub.InboundID,"createdAt":sub.CreatedAt,"status":"legacy"}
+	   if sub.InboundID>0&&sub.Identity!=""{
+	    if engineErr!=nil{row["status"]="unavailable"}else if inbound,client:=findSubscriptionClientInRows(engineRows,sub.InboundID,sub.Identity);inbound==nil||client==nil{row["status"]="missing"}else{
+	     row["status"]=subscriptionStatus(inbound,client,time.Now())
+	     up,down:=subscriptionUsage(inbound,client);row["usedBytes"]=up+down;row["upBytes"]=up;row["downBytes"]=down
+	     row["expiryTime"]=numericValue(client["expiryTime"]);row["totalGB"]=numericValue(client["totalGB"])
+	    }
+	   }
+	   rows=append(rows,row)
+	  }
+	  writeJSON(w,http.StatusOK,rows)
 	 case http.MethodPost:
 	  var in struct{Name string `json:"name"`;Content string `json:"content"`;InboundID int `json:"inboundId"`;Identity string `json:"identity"`}
 	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&in)!=nil||strings.TrimSpace(in.Name)==""||len(in.Name)>100||len(strings.TrimSpace(in.Content))<8||len(in.Content)>48<<10||in.InboundID<=0||strings.TrimSpace(in.Identity)==""||strings.Contains(in.Identity,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"subscription must reference a valid engine client"});return}
@@ -316,17 +330,30 @@ func securityHeaders(next http.Handler)http.Handler{return http.HandlerFunc(func
 
 func findSubscriptionClient(ec *engine.Client,inboundID int,identity string)(map[string]any,map[string]any,error){
 	rows,err:=ec.ListInbounds();if err!=nil{return nil,nil,err}
+	inbound,client:=findSubscriptionClientInRows(rows,inboundID,identity);return inbound,client,nil
+}
+func findSubscriptionClientInRows(rows []json.RawMessage,inboundID int,identity string)(map[string]any,map[string]any){
 	for _,raw:=range rows{
 		var inbound map[string]any
 		if json.Unmarshal(raw,&inbound)!=nil{continue}
 		id,_:=inbound["id"].(float64);if int(id)!=inboundID{continue}
-		settings:=map[string]any{}
-		switch value:=inbound["settings"].(type){case string:_=json.Unmarshal([]byte(value),&settings);case map[string]any:settings=value}
-		clients,_:=settings["clients"].([]any)
-		for _,entry:=range clients{client,ok:=entry.(map[string]any);if !ok{continue};if clientIdentity(stringValue(inbound["protocol"]),client)==identity{return inbound,client,nil}}
-		return inbound,nil,nil
+		settings:=objectValue(inbound["settings"]);clients,_:=settings["clients"].([]any)
+		for _,entry:=range clients{client,ok:=entry.(map[string]any);if !ok{continue};if clientIdentity(stringValue(inbound["protocol"]),client)==identity{return inbound,client}}
+		return inbound,nil
 	}
-	return nil,nil,nil
+	return nil,nil
+}
+func subscriptionStatus(inbound,client map[string]any,now time.Time)string{
+	if enabled,ok:=inbound["enable"].(bool);ok&&!enabled{return "disabled"}
+	if enabled,ok:=client["enable"].(bool);ok&&!enabled{return "disabled"}
+	expiry:=numericValue(client["expiryTime"]);if expiry>0&&expiry<=float64(now.UnixMilli()){return "expired"}
+	return "active"
+}
+func subscriptionUsage(inbound,client map[string]any)(float64,float64){
+	up,down:=numericValue(client["up"]),numericValue(client["down"])
+	stats,_:=inbound["clientStats"].([]any);email:=strings.ToLower(stringValue(client["email"]))
+	for _,entry:=range stats{stat,ok:=entry.(map[string]any);if !ok{continue};if strings.ToLower(stringValue(stat["email"]))==email&&email!=""{if _,ok:=stat["up"];ok{up=numericValue(stat["up"])};if _,ok:=stat["down"];ok{down=numericValue(stat["down"])};break}}
+	return up,down
 }
 func stringValue(v any)string{s,_:=v.(string);return s}
 func numericValue(v any)float64{switch n:=v.(type){case float64:return n;case int:return float64(n);case int64:return float64(n);case json.Number:f,_:=n.Float64();return f;case string:f,_:=strconv.ParseFloat(strings.TrimSpace(n),64);return f};return 0}
