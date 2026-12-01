@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
-	"fmt"
 	"net"
 	"net/http"
 	"math"
