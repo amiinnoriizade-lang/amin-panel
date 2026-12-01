@@ -668,14 +668,14 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 	}
 }
 
-type nativeSubscriptionResult struct{Content,ContentType,Filename,QRText string}
+type nativeSubscriptionResult struct{Content,ContentType,Filename,QRText,Details string}
 func inboundSettingsMap(inbound map[string]any)map[string]any{out:=map[string]any{};switch v:=inbound["settings"].(type){case string:_=json.Unmarshal([]byte(v),&out);case map[string]any:out=v};return out}
 func nativeConfigRows(raw json.RawMessage)([]map[string]any,error){var rows []map[string]any;if err:=json.Unmarshal(raw,&rows);err!=nil{return nil,err};if len(rows)==0{return nil,errors.New("engine returned no client configuration")};return rows,nil}
 func renderNativeSubscription(ec *engine.Client,inbound,client map[string]any,inboundID int,identity,host string)(nativeSubscriptionResult,error){
  protocol:=strings.ToLower(stringValue(inbound["protocol"]));settings:=inboundSettingsMap(inbound);email:=stringValue(client["email"]);if email==""{email=identity}
  switch protocol{
  case "openvpn":
-  raw,err:=ec.GetOpenVPNConfig(inboundID,"udp",host);if err!=nil{raw,err=ec.GetOpenVPNConfig(inboundID,"tcp",host)};if err!=nil{return nativeSubscriptionResult{},err};return nativeSubscriptionResult{Content:string(raw),ContentType:"application/x-openvpn-profile",Filename:"amin-client.ovpn"},nil
+  raw,err:=ec.GetOpenVPNConfig(inboundID,"udp",host);if err!=nil{raw,err=ec.GetOpenVPNConfig(inboundID,"tcp",host)};if err!=nil{return nativeSubscriptionResult{},err};return nativeSubscriptionResult{Content:string(raw),ContentType:"application/x-openvpn-profile",Filename:"amin-client.ovpn",Details:"Username: "+stringValue(client["id"])+"\nPassword: "+stringValue(client["password"])},nil
  case "wg-c","awg","wireguard":
   var raw json.RawMessage;var err error
   switch protocol{case "wg-c":raw,err=ec.GetWGCConfigs(inboundID,email,host);case "awg":raw,err=ec.GetAWGConfigs(inboundID,email,host);default:raw,err=ec.GetWireguardXrayConfigs(inboundID,email,host)}
@@ -685,11 +685,11 @@ func renderNativeSubscription(ec *engine.Client,inbound,client map[string]any,in
  case "ssh":
   raw,err:=ec.GetSSHConfigs(inboundID,email,host);if err!=nil{return nativeSubscriptionResult{},err};rows,err:=nativeConfigRows(raw);if err!=nil{return nativeSubscriptionResult{},err};singbox:=stringValue(rows[0]["singbox"]);plain:=stringValue(rows[0]["plain"]);link:=stringValue(rows[0]["link"]);content:=singbox;if content==""{content=plain};if content==""{return nativeSubscriptionResult{},errors.New("engine returned an empty SSH config")};if plain!=""{content+="\n\n"+plain};return nativeSubscriptionResult{Content:content,ContentType:"text/plain; charset=utf-8",Filename:"amin-ssh-config.txt",QRText:link},nil
  case "mtproto":
-  secret:=stringValue(client["secret"]);if secret==""{secret=stringValue(client["id"])};if secret==""{return nativeSubscriptionResult{},errors.New("MTProto secret is missing")};port:=int(numericValue(inbound["port"]));link:="tg://proxy?server="+url.QueryEscape(host)+"&port="+strconv.Itoa(port)+"&secret="+url.QueryEscape(secret);return nativeSubscriptionResult{Content:link,ContentType:"text/plain; charset=utf-8",Filename:"amin-mtproto-link.txt",QRText:link},nil
+  secret:=stringValue(client["secret"]);if secret==""{return nativeSubscriptionResult{},errors.New("MTProto secret is missing")};port:=int(numericValue(inbound["port"]));link:="tg://proxy?server="+url.QueryEscape(host)+"&port="+strconv.Itoa(port)+"&secret="+url.QueryEscape(secret);return nativeSubscriptionResult{Content:link,ContentType:"text/plain; charset=utf-8",Filename:"amin-mtproto-link.txt",QRText:link},nil
  case "l2tp","pptp","openconnect","sstp","ikev2":
   username:=stringValue(client["id"]);if username==""{username=email};password:=stringValue(client["password"]);port:=int(numericValue(inbound["port"]));var b strings.Builder
   b.WriteString("AMIN VPN connection details\n");b.WriteString("Protocol: "+strings.ToUpper(protocol)+"\n");b.WriteString("Server: "+host+"\n");b.WriteString("Port: "+strconv.Itoa(port)+"\n");b.WriteString("Username: "+username+"\n");b.WriteString("Password: "+password+"\n")
-  if protocol=="l2tp"&&boolValue(settings["ipsecEnable"]){b.WriteString("IPsec PSK: "+stringValue(settings["ipsecPsk"])+"\n")}
+  if protocol=="l2tp"{if ipsec,ok:=settings["ipsecEnable"].(bool);ok&&ipsec{b.WriteString("IPsec PSK: "+stringValue(settings["ipsecPsk"])+"\n")}}
   if protocol=="ikev2"{remoteID:=stringValue(settings["serverAddr"]);if remoteID==""{if raw,e:=ec.GetIKEv2RemoteID(inboundID,host);e==nil{var v map[string]any;_=json.Unmarshal(raw,&v);remoteID=stringValue(v["remoteId"])}};b.WriteString("Authentication: "+stringValue(settings["authMode"])+"\n");b.WriteString("Remote ID: "+remoteID+"\n");b.WriteString("NAT-T Port: "+strconv.Itoa(int(numericValue(settings["nattPort"])))+"\n")}
   if ca:=stringValue(settings["caCert"]);ca!=""{b.WriteString("\nCA Certificate (PEM):\n"+ca+"\n")}
   if cert:=stringValue(settings["certificate"]);cert!=""{b.WriteString("\nServer Certificate (PEM):\n"+cert+"\n")}
