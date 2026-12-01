@@ -358,15 +358,21 @@ func TestResellerAccountsAreIsolatedFromAdminAPIs(t *testing.T) {
 
 
 func TestResellerCreateClientReservesTrafficAndScopesOwnership(t *testing.T) {
+	engineClient:=`{"id":"client-uuid-7","email":"sales-user","enable":true,"totalGB":1073741824}`
 	engineServer:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		w.Header().Set("Content-Type","application/json")
 		switch r.URL.Path{
 		case "/panel/login":http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`))
-		case "/panel/panel/api/inbounds/list":_,_=w.Write([]byte(`{"success":true,"obj":[{"id":7,"protocol":"vless","port":443,"enable":true,"settings":"{\"clients\":[]}"}]}`))
+		case "/panel/panel/api/inbounds/list":
+			body:=`{"success":true,"obj":[{"id":7,"protocol":"vless","port":443,"enable":true,"settings":"{\"clients\":[`+engineClient+`]}"}]}`;if engineClient==""{body=`{"success":true,"obj":[{"id":7,"protocol":"vless","port":443,"enable":true,"settings":"{\"clients\":[]}"}]}`};_,_=w.Write([]byte(body))
 		case "/panel/panel/api/inbounds/addClient":
 			if err:=r.ParseForm();err!=nil{t.Error(err)}
 			if r.Form.Get("id")!="7"||r.Form.Get("protocol")!="vless"{t.Errorf("unexpected add client form: %v",r.Form)}
+			var posted map[string]any;if err:=json.Unmarshal([]byte(r.Form.Get("settings")),&posted);err!=nil{t.Error(err)}else if arr,ok:=posted["clients"].([]any);ok&&len(arr)==1{raw,_:=json.Marshal(arr[0]);engineClient=string(raw)}
 			_,_=w.Write([]byte(`{"success":true,"obj":null}`))
+		case "/panel/panel/api/inbounds/updateClient/client-uuid-7":
+			if err:=r.ParseForm();err!=nil{t.Error(err)};var posted map[string]any;if err:=json.Unmarshal([]byte(r.Form.Get("settings")),&posted);err!=nil{t.Error(err)}else if arr,ok:=posted["clients"].([]any);ok&&len(arr)==1{raw,_:=json.Marshal(arr[0]);engineClient=string(raw)};_,_=w.Write([]byte(`{"success":true,"obj":null}`))
+		case "/panel/panel/api/inbounds/7/delClient/client-uuid-7":engineClient="";_,_=w.Write([]byte(`{"success":true,"obj":null}`))
 		default:http.NotFound(w,r)
 		}
 	}))
@@ -387,4 +393,8 @@ func TestResellerCreateClientReservesTrafficAndScopesOwnership(t *testing.T) {
 	st,err:=store.Open(dataPath);if err!=nil{t.Fatal(err)};snapshot:=st.Snapshot()
 	if len(snapshot.ResellerClients)!=1||snapshot.ResellerClients[0].Identity!="client-uuid-7"{t.Fatalf("ownership not recorded: %#v",snapshot.ResellerClients)}
 	if len(snapshot.Resellers)!=1||snapshot.Resellers[0].SpentBytes!=1073741824{t.Fatalf("balance not reserved: %#v",snapshot.Resellers)}
+	patchBody:=`{"settings":{"clients":[{"id":"client-uuid-7","email":"sales-user","enable":true,"totalGB":2147483648}]}}`;patch:=httptest.NewRequest(http.MethodPatch,"/api/v1/reseller/clients/7/client-uuid-7",strings.NewReader(patchBody));patch.AddCookie(resellerCookie);patch.Header.Set("X-AMIN-REQUEST","1");patchRec:=httptest.NewRecorder();h.ServeHTTP(patchRec,patch);if patchRec.Code!=http.StatusOK{t.Fatalf("top-up status=%d body=%s",patchRec.Code,patchRec.Body.String())}
+	st,err=store.Open(dataPath);if err!=nil{t.Fatal(err)};snapshot=st.Snapshot();if snapshot.Resellers[0].SpentBytes!=2147483648||snapshot.ResellerClients[0].ChargedBytes!=2147483648{t.Fatalf("top-up ledger mismatch: %#v %#v",snapshot.Resellers,snapshot.ResellerClients)}
+	deleteReq:=httptest.NewRequest(http.MethodDelete,"/api/v1/reseller/clients/7/client-uuid-7",strings.NewReader(`{}`));deleteReq.AddCookie(resellerCookie);deleteReq.Header.Set("X-AMIN-REQUEST","1");deleteRec:=httptest.NewRecorder();h.ServeHTTP(deleteRec,deleteReq);if deleteRec.Code!=http.StatusOK{t.Fatalf("delete status=%d body=%s",deleteRec.Code,deleteRec.Body.String())}
+	st,err=store.Open(dataPath);if err!=nil{t.Fatal(err)};snapshot=st.Snapshot();if snapshot.Resellers[0].SpentBytes!=0||len(snapshot.ResellerClients)!=0{t.Fatalf("delete refund mismatch: %#v %#v",snapshot.Resellers,snapshot.ResellerClients)}
 }
