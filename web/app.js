@@ -187,7 +187,7 @@ function renderResellerDashboard(){
  const body=document.createElement("tbody");
  resellerClients.forEach(x=>{const tr=document.createElement("tr"),used=Number(x.up||0)+Number(x.down||0),expiry=Number(x.expiryTime)>0?new Date(Number(x.expiryTime)).toLocaleDateString("fa-IR"):"بدون انقضا",quota=Number(x.totalGB)>0?fmtBytes(x.totalGB):"نامحدود";
  [x.email||x.username||x.identity,x.inboundName||("#"+x.inboundId),String(x.protocol||"").toUpperCase(),x.enable===false?"غیرفعال":x.online===true?"آنلاین":"فعال",fmtBytes(used),quota,expiry].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
- const td=document.createElement("td"),share=document.createElement("button");share.className="primary";share.textContent="کد اتصال";share.onclick=()=>{const cfg=connectionConfig(x);if(cfg)showConnectionDialog(cfg,x.email||"کاربر");else alert("برای این پروتکل لینک استاندارد آماده نیست")};td.append(share);tr.append(td);body.append(tr)});
+ const td=document.createElement("td"),share=document.createElement("button"),edit=document.createElement("button"),del=document.createElement("button");share.className="primary";share.textContent="کد اتصال";share.onclick=()=>{const cfg=connectionConfig(x);if(cfg)showConnectionDialog(cfg,x.email||"کاربر");else alert("برای این پروتکل لینک استاندارد آماده نیست")};edit.className="secondary";edit.textContent="ویرایش";edit.onclick=()=>openClientEditor(x);del.className="danger";del.textContent="حذف";del.onclick=async()=>{if(!confirm("این کاربر و دسترسی VPN او حذف شود؟ اعتبار مصرف‌نشده به حساب نماینده برمی‌گردد."))return;try{await api("/api/v1/reseller/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadResellerView();render()}catch(e){alert(e.message)}};td.append(share,edit,del);tr.append(td);body.append(tr)});
  table.append(body);wrap.append(table);
 }
 async function renderResellersPage(){
@@ -469,6 +469,11 @@ function openClientEditor({inboundId,protocol,identity,raw,email}){
  $("modal-title").textContent=(isEdit?"ویرایش کاربر — ":"افزودن کاربر — ")+(email||identity||"");
  $("data-form").innerHTML=clientEditorMarkup(protocol,existing)+'<p class="muted">اطلاعات پروتکل به‌صورت خودکار با موتور VPN هماهنگ می‌شود.</p>';
  fillClientEditor($("data-form"),protocol,existing);
+ if(role==="reseller"&&isEdit&&resellerInfo){
+  const quotaField=$("data-form").elements.quotaGB;if(quotaField)quotaField.min="0";
+  if(Number(resellerInfo.daysPerGb)>0){const expiry=$("data-form").elements.expiresAt?.closest("label");if(expiry)expiry.hidden=true;const note=document.createElement("p");note.className="muted";note.textContent="مدت باقیمانده بر اساس تغییر سهمیه و قانون "+resellerInfo.daysPerGb+" روز به‌ازای هر GB محاسبه می‌شود؛ تاریخ انقضا قابل ویرایش نیست.";const grid=$("data-form").querySelector(".form-grid");if(grid)grid.after(note)}
+  else{const note=document.createElement("p");note.className="muted";note.textContent="حداقل افزایش سهمیه در هر ویرایش: "+(resellerInfo.minAddGb||0)+" GB. کسر سهمیه فقط تا میزان ترافیک مصرف‌نشده قابل بازگشت است.";const grid=$("data-form").querySelector(".form-grid");if(grid)grid.after(note)}
+ }
  if(!isEdit){
   const mode=clientMode(protocol);
   if(mode==="password")$("data-form").elements.password.value=randomToken(24);
@@ -486,7 +491,7 @@ function openClientEditor({inboundId,protocol,identity,raw,email}){
   if(clientIdentityValue(protocol,client).includes("/")){$("modal-error").textContent="شناسه اتصال نباید شامل / باشد";return}
   if((clientMode(protocol)==="userpass"||protocol==="ssh")&&!client.password){$("modal-error").textContent="رمز عبور الزامی است";return}
   try{
-   const url=isEdit?"/api/v1/engine/clients/"+inboundId+"/"+encodeURIComponent(identity):"/api/v1/engine/clients";
+   const url=isEdit?(role==="reseller"?"/api/v1/reseller/clients/":"/api/v1/engine/clients/")+inboundId+"/"+encodeURIComponent(identity):(role==="reseller"?"/api/v1/reseller/clients":"/api/v1/engine/clients");
    const body=isEdit?{settings:{clients:[client]}}:{inboundId:Number(inboundId),settings:{clients:[client]}};
    await api(url,{method:isEdit?"PATCH":"POST",body:JSON.stringify(body)});
    $("modal").classList.add("hidden");if(role==="reseller"){await loadResellerView();page="reseller";render()}else{await loadAll();render()}
