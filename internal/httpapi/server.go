@@ -66,8 +66,7 @@ func New() http.Handler {
 	  if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){http.NotFound(w,r);return}
 	  protocol=stringValue(inbound["protocol"]);up,down:=subscriptionUsage(inbound,client);used:=up+down;quota:=numericValue(client["totalGB"]);usedText=humanBytes(used);if quota>0{quotaText=humanBytes(quota);hasUsage=true;usagePercent=int(math.Min(100,math.Max(0,used/quota*100)))};if expiry:=int64(numericValue(client["expiryTime"]));expiry>0{expiryText=time.UnixMilli(expiry).Format("2006-01-02 15:04")}
 	  host:=subscriptionRequestHost(r)
-	  if live,ok:=renderLiveSubscription(inbound,client,host);ok{config=live;qrText=host}
-	  else if native,nativeErr:=renderNativeSubscription(ec,inbound,client,sub.InboundID,sub.Identity,host);nativeErr==nil{config=native.Content;details=native.Details;filename=native.Filename;qrText=native.QRText}
+	  if live,ok:=renderLiveSubscription(inbound,client,host);ok{config=live;qrText=host} else if native,nativeErr:=renderNativeSubscription(ec,inbound,client,sub.InboundID,sub.Identity,host);nativeErr==nil{config=native.Content;details=native.Details;filename=native.Filename;qrText=native.QRText}
 	  else if isNativeSubscriptionProtocol(protocol){http.Error(w,"صفحه اشتراک موقتاً قابل تولید نیست",http.StatusServiceUnavailable);return}
 	  else if decoded,e:=base64.StdEncoding.DecodeString(config);e==nil{config=string(decoded)}
 	 }else if decoded,e:=base64.StdEncoding.DecodeString(config);e==nil{config=string(decoded)}
