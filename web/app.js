@@ -103,7 +103,7 @@ async function updateSystemMetrics(){
   if(foot){const spans=foot.querySelectorAll("span");if(spans[0])spans[0].innerHTML="دانلود <b>"+formatRate(net.rxBytesPerSecond)+"</b>";if(spans[1])spans[1].innerHTML="آپلود <b>"+formatRate(net.txBytesPerSecond)+"</b>";if(spans[2])spans[2].innerHTML="کل ورودی <b>"+fmtBytes(net.rxTotalBytes)+"</b>";}
   renderNetworkChart(Number(net.rxBytesPerSecond),Number(net.txBytesPerSecond));
   void refreshWorldMap();
- }catch(e){const n=$("cpu-model");if(n)n.textContent="دریافت اطلاعات سیستم ناموفق بود"}
+ }catch(e){systemMetrics=null;const n=$("cpu-model");if(n)n.textContent="دریافت اطلاعات سیستم ناموفق بود"}
 }
 async function refreshWorldMap(){
  const now=Date.now();if(now-worldMapUpdated<30000)return;worldMapUpdated=now;
@@ -146,7 +146,21 @@ function renderRecentConnections(){
   rates.append(down,up);item.append(mark,meta,rates);target.append(item);
  }
 }
-async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");const enabledInbounds=inbounds.filter(x=>x&&((x.enable===true)||(x.enable===1)||(x.enable==="true"))).length;$("inbound-count").textContent=enabledInbounds.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR");renderRecentConnections()}
+function setServiceState(name,ok,label){
+ const icon=$("service-"+name+"-icon"),state=$("service-"+name+"-state");if(!icon||!state)return;
+ icon.className=ok?"service-check":"service-wait";icon.textContent=ok?"✓":"!";state.textContent=label;
+}
+async function updateServiceHealth(){
+ let panelOK=false,engineOK=false;
+ try{const h=await api("/api/v1/health");panelOK=h.ok===true}catch{}
+ try{const c=await api("/api/v1/capabilities");engineOK=c.engineConfigured===true}catch{}
+ setServiceState("panel",panelOK,panelOK?"متصل":"قطع ارتباط");
+ setServiceState("engine",engineOK,engineOK?"متصل":"تنظیم نشده / قطع");
+ const onlineNodes=nodes.filter(n=>String(n.status||"").toLowerCase()==="online").length;
+ setServiceState("agent",onlineNodes>0,onlineNodes>0?(onlineNodes+" نود آنلاین"):(nodes.length?"نیازمند بررسی":"نودی ثبت نشده"));
+ setServiceState("telemetry",!!systemMetrics,systemMetrics?"داده زنده دریافت شد":"داده در دسترس نیست");
+}
+async function loadAll(){nodes=await api("/api/v1/nodes");try{inbounds=await api("/api/v1/engine/inbounds");engineError=""}catch(e){inbounds=[];engineError=e.message}try{const next=await api("/api/v1/engine/clients");updateTrafficSamples(Array.isArray(next)?next:[]);clients=next;clientError=""}catch(e){clients=[];clientError=e.message}const o=await api("/api/v1/overview");await updateSystemMetrics();await updateServiceHealth();const clientRows=Array.isArray(clients)?clients:[];$("node-count").textContent=o.nodes.toLocaleString("fa-IR");const enabledInbounds=inbounds.filter(x=>x&&((x.enable===true)||(x.enable===1)||(x.enable==="true"))).length;$("inbound-count").textContent=enabledInbounds.toLocaleString("fa-IR");$("client-count").textContent=clientRows.length.toLocaleString("fa-IR");renderRecentConnections()}
 function startLiveRefresh(){
  if(pollTimer!==null)return;
  pollTimer=setInterval(async()=>{
