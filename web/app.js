@@ -525,7 +525,7 @@ async function createSubscription(x){
  const name=String(x.email||x.username||"AMIN VPN user");
  try{
   const content=btoa(unescape(encodeURIComponent(config)));
-  const result=await api("/api/v1/subscriptions",{method:"POST",body:JSON.stringify({name,content})});
+  const result=await api("/api/v1/subscriptions",{method:"POST",body:JSON.stringify({name,content,inboundId:Number(x.inboundId),identity:String(x.identity||"")})});
   const url=window.location.origin+"/sub/"+result.token;
   $("modal-title").textContent="اشتراک ساخته شد · "+name;
   $("data-form").innerHTML='<div class="share-dialog"><div id="subscription-qr" class="qr-box"></div><label class="field">آدرس اشتراک<textarea id="subscription-value" rows="3" readonly></textarea></label><div class="share-actions"><button type="button" class="primary" id="copy-subscription">کپی آدرس</button><button type="button" id="close-subscription">بستن</button></div><p class="muted">این آدرس فقط تنظیمات همین کاربر را منتشر می‌کند. آن را محرمانه نگه دارید.</p></div>';
