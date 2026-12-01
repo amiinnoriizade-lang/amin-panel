@@ -575,14 +575,22 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 			expiry:=base+int64(deltaMillis);if expiry<time.Now().UnixMilli(){expiry=time.Now().UnixMilli()};updatedClient["expiryTime"]=expiry
 		}
 		encoded,err:=json.Marshal(settings);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"could not encode client settings"});return}
-		quote,err:=resellerledger.BuildQuote(resellerledger.Profile{AllowanceBytes:profile.AllowanceBytes,SpentBytes:profile.SpentBytes,Unlimited:profile.Unlimited,MinCreateGB:profile.MinCreateGB,MinAddGB:profile.MinAddGB},resellerledger.Input{OldTotal:oldQuota,NewTotal:newQuota,OldCharged:owner.ChargedBytes,Consumed:consumed})
-		if err!=nil{writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
 		newEmail:=stringValue(updatedClient["email"]);if newEmail==""{newEmail=newIdentity}
-		reserved:=false
-		err=db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{if !st.Resellers[i].Enable{return errors.New("reseller account is disabled")};st.Resellers[i].SpentBytes=quote.NewSpentBytes;reserved=true;break}};if !reserved{return os.ErrNotExist};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==identity{v.Identity=newIdentity;v.Email=newEmail;v.ChargedBytes=quote.NewChargedBytes;v.ConsumedBytes=consumed;return nil}};return os.ErrNotExist})
+		var reservedQuote resellerledger.Quote
+		err=db.Update(func(st *store.State)error{
+			var currentProfile *store.Reseller;for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{currentProfile=&st.Resellers[i];break}}
+			if currentProfile==nil||!currentProfile.Enable{return errors.New("reseller account is disabled")}
+			for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID!=sess.resellerID||v.InboundID!=inboundID||v.Identity!=identity{continue}
+				if v.ChargedBytes!=owner.ChargedBytes{return errors.New("client balance changed; refresh and retry")}
+				if v.ConsumedBytes>consumed{consumed=v.ConsumedBytes}
+				q,e:=resellerledger.BuildQuote(resellerledger.Profile{AllowanceBytes:currentProfile.AllowanceBytes,SpentBytes:currentProfile.SpentBytes,Unlimited:currentProfile.Unlimited,MinCreateGB:currentProfile.MinCreateGB,MinAddGB:currentProfile.MinAddGB},resellerledger.Input{OldTotal:oldQuota,NewTotal:newQuota,OldCharged:v.ChargedBytes,Consumed:consumed});if e!=nil{return e}
+				reservedQuote=q;currentProfile.SpentBytes=q.NewSpentBytes;v.Identity=newIdentity;v.Email=newEmail;v.ChargedBytes=q.NewChargedBytes;v.ConsumedBytes=consumed;return nil
+			}
+			return os.ErrNotExist
+		})
 		if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"could not reserve reseller balance: "+err.Error()});return}
 		out,err:=ec.UpdateClient(inboundID,identity,encoded)
-		if err!=nil{_ = db.Update(func(st *store.State)error{delta:=quote.NewSpentBytes-profile.SpentBytes;for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes-=delta;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==newIdentity{v.Identity=identity;v.Email=owner.Email;v.ChargedBytes=owner.ChargedBytes;v.ConsumedBytes=owner.ConsumedBytes}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client update; reseller balance reservation was rolled back: "+err.Error()});return}
+		if err!=nil{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==newIdentity{v.Identity=identity;v.Email=owner.Email;v.ChargedBytes=owner.ChargedBytes;v.ConsumedBytes=owner.ConsumedBytes}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client update; reseller balance reservation was rolled back: "+err.Error()});return}
 		w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
 	default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
 	}
