@@ -12,6 +12,7 @@ This is a standalone product: its own Go control plane, web interface, installer
 - Persian RTL neon/electric dashboard.
 - Authenticated AminUI engine API bridge for real inbound list/create/update/delete and client list/create/update/delete.
 - Protocol-aware client identity mapping and structured credential, enable, quota, expiry, IP-limit and comment fields.
+- AminUI-backed inbound creation catalogue for Xray (VLESS, VMess, Trojan, Shadowsocks, AnyTLS, TUIC, Hysteria 1/2, Naive and Xray WireGuard) plus native L2TP/IPsec, L2TP RAW, PPTP, OpenVPN, OpenConnect, SSTP, IKEv2, kernel WireGuard, AmneziaWG, GRE, MTProto and SSH. The panel generates OpenVPN/OpenConnect/SSTP/IKEv2 certificates and valid X25519 keys for Xray WireGuard; real external connection tests and host-firewall automation remain release gates. See [protocol support matrix](docs/PROTOCOL_SUPPORT.md).
 - AminUI online-client and last-online lookups, plus five-second traffic-counter sampling with estimated upload/download rates.
 - Engine-linked per-client subscription tokens: public links re-check live client existence, enable state and expiry, regenerate supported protocol links from current inbound/client settings, and expose live usage/expiry in the manager.
 - Reseller accounts with isolated login roles, admin-managed inbound assignments and balance limits, scoped client list/create/edit/delete, byte-based quota ledger, top-ups and unused-quota refunds. Reseller-owned subscriptions can be issued and revoked independently.
