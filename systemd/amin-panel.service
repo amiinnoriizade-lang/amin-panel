@@ -10,6 +10,7 @@ Group=amin-panel
 WorkingDirectory=/opt/amin-panel
 Environment=AMIN_PANEL_ADDR=127.0.0.1:8090
 EnvironmentFile=-/etc/amin-panel/engine.env
+EnvironmentFile=-/etc/amin-panel/shop.env
 ExecStart=/opt/amin-panel/amin-panel
 Restart=on-failure
 RestartSec=3
