@@ -451,12 +451,15 @@ func TestTelegramShopReceiptApprovalProvisionsClientAndSubscription(t *testing.T
  var plan map[string]any; if err:=json.Unmarshal(planRec.Body.Bytes(),&plan);err!=nil{t.Fatal(err)}; planID:=plan["id"].(string)
  botToken:=strings.Repeat("a",64)
  botReq:=httptest.NewRequest(http.MethodGet,"/api/v1/shop/bot/plans",nil);botReq.Header.Set("X-AMIN-BOT-TOKEN",botToken);botRec:=httptest.NewRecorder();h.ServeHTTP(botRec,botReq)
+ botReq.RemoteAddr="127.0.0.1:1234"
  if botRec.Code!=http.StatusOK||!strings.Contains(botRec.Body.String(),planID){t.Fatalf("bot plans=%d %s",botRec.Code,botRec.Body.String())}
  orderBody:="{\"telegramUserId\":12345,\"telegramUsername\":\"buyer\",\"planId\":\""+planID+"\",\"clientName\":\"Buyer VPN\"}"
  orderReq:=httptest.NewRequest(http.MethodPost,"/api/v1/shop/bot/orders",strings.NewReader(orderBody));orderReq.Header.Set("X-AMIN-BOT-TOKEN",botToken);orderRec:=httptest.NewRecorder();h.ServeHTTP(orderRec,orderReq)
+ orderReq.RemoteAddr="127.0.0.1:1234"
  if orderRec.Code!=http.StatusCreated{t.Fatalf("order create=%d %s",orderRec.Code,orderRec.Body.String())}
  var order map[string]any;if err:=json.Unmarshal(orderRec.Body.Bytes(),&order);err!=nil{t.Fatal(err)};orderID:=order["orderId"].(string)
  receiptReq:=httptest.NewRequest(http.MethodPost,"/api/v1/shop/bot/orders/"+orderID+"/receipt",strings.NewReader("{\"telegramUserId\":12345,\"fileId\":\"telegram-file-id\",\"caption\":\"paid\"}"));receiptReq.Header.Set("X-AMIN-BOT-TOKEN",botToken);receiptRec:=httptest.NewRecorder();h.ServeHTTP(receiptRec,receiptReq)
+ receiptReq.RemoteAddr="127.0.0.1:1234"
  if receiptRec.Code!=http.StatusOK{t.Fatalf("receipt=%d %s",receiptRec.Code,receiptRec.Body.String())}
  approveReq:=httptest.NewRequest(http.MethodPost,"/api/v1/shop/orders/"+orderID+"/approve",strings.NewReader("{}"));approveReq.AddCookie(adminCookie);approveReq.Header.Set("X-AMIN-REQUEST","1");approveRec:=httptest.NewRecorder();h.ServeHTTP(approveRec,approveReq)
  if approveRec.Code!=http.StatusOK{t.Fatalf("approve=%d %s",approveRec.Code,approveRec.Body.String())};if addCalls!=1{t.Fatalf("engine AddClient calls=%d want 1",addCalls)}
@@ -464,7 +467,9 @@ func TestTelegramShopReceiptApprovalProvisionsClientAndSubscription(t *testing.T
  token,ok:=delivered["subscriptionToken"].(string);if !ok||len(token)!=48||delivered["status"]!="delivered"{t.Fatalf("approval response=%s",approveRec.Body.String())}
  approveAgain:=httptest.NewRecorder();h.ServeHTTP(approveAgain,approveReq);if approveAgain.Code!=http.StatusOK||addCalls!=1{t.Fatalf("approval retry=%d body=%s AddClient calls=%d",approveAgain.Code,approveAgain.Body.String(),addCalls)}
  orderStatus:=httptest.NewRequest(http.MethodGet,"/api/v1/shop/bot/orders/"+orderID+"?telegramUserId=12345",nil);orderStatus.Header.Set("X-AMIN-BOT-TOKEN",botToken);statusRec:=httptest.NewRecorder();h.ServeHTTP(statusRec,orderStatus)
+ orderStatus.RemoteAddr="127.0.0.1:1234"
  if statusRec.Code!=http.StatusOK||!strings.Contains(statusRec.Body.String(),token){t.Fatalf("bot order status=%d %s",statusRec.Code,statusRec.Body.String())}
  wrongUser:=httptest.NewRequest(http.MethodGet,"/api/v1/shop/bot/orders/"+orderID+"?telegramUserId=99999",nil);wrongUser.Header.Set("X-AMIN-BOT-TOKEN",botToken);wrongRec:=httptest.NewRecorder();h.ServeHTTP(wrongRec,wrongUser);if wrongRec.Code!=http.StatusNotFound{t.Fatalf("cross-user order status=%d body=%s",wrongRec.Code,wrongRec.Body.String())}
+ wrongUser.RemoteAddr="127.0.0.1:1234"
  publicReq:=httptest.NewRequest(http.MethodGet,"/sub/"+token,nil);publicRec:=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusOK||!strings.Contains(publicRec.Body.String(),"vless://"){t.Fatalf("shop subscription=%d %q",publicRec.Code,publicRec.Body.String())}
 }
