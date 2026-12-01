@@ -84,6 +84,28 @@ func New() http.Handler {
 	 if len(updates)>0{_ = db.Update(func(st *store.State)error{for i:=range st.ResellerClients{if st.ResellerClients[i].ResellerID!=sess.resellerID{continue};key:=strconv.Itoa(st.ResellerClients[i].InboundID)+":"+st.ResellerClients[i].Identity;if value,ok:=updates[key];ok&&value>st.ResellerClients[i].ConsumedBytes{st.ResellerClients[i].ConsumedBytes=value}};return nil})}
 	 writeJSON(w,http.StatusOK,out)
 	})))
+	mux.Handle("/api/v1/reseller/subscriptions",auth.requireReseller(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return}
+	 switch r.Method{
+	 case http.MethodGet:
+	  rows:=make([]map[string]any,0);for _,sub:=range db.Snapshot().Subscriptions{if sub.ResellerID==sess.resellerID{rows=append(rows,map[string]any{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})}};writeJSON(w,http.StatusOK,rows)
+	 case http.MethodPost:
+	  var in struct{Name string `json:"name"`;Content string `json:"content"`;InboundID int `json:"inboundId"`;Identity string `json:"identity"`}
+	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&in)!=nil||strings.TrimSpace(in.Name)==""||len(in.Name)>100||len(strings.TrimSpace(in.Content))<8||len(in.Content)>48<<10||in.InboundID<=0||strings.TrimSpace(in.Identity)==""||strings.Contains(in.Identity,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"invalid reseller subscription request"});return}
+	  snapshot:=db.Snapshot();var profile *store.Reseller;owned:=false;for _,v:=range snapshot.Resellers{if v.ID==sess.resellerID{copy:=v;profile=&copy;break}};for _,v:=range snapshot.ResellerClients{if v.ResellerID==sess.resellerID&&v.InboundID==in.InboundID&&v.Identity==in.Identity{owned=true;break}}
+	  if profile==nil||!profile.Enable||!owned{writeJSON(w,http.StatusForbidden,response{"error":"client is not owned by this reseller"});return}
+	  ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};inbound,client,err:=findSubscriptionClient(ec,in.InboundID,in.Identity);if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not verify live VPN client"});return};if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){writeJSON(w,http.StatusConflict,response{"error":"VPN client is missing, disabled or expired"});return}
+	  raw:=make([]byte,24);if _,err:=rand.Read(raw);err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not create subscription token"});return}
+	  sub:=store.Subscription{Token:hex.EncodeToString(raw),Name:strings.TrimSpace(in.Name),Content:strings.TrimSpace(in.Content),InboundID:in.InboundID,Identity:in.Identity,ResellerID:sess.resellerID,CreatedAt:time.Now().UTC()}
+	  if err:=db.Update(func(st *store.State)error{for _,v:=range st.ResellerClients{if v.ResellerID==sess.resellerID&&v.InboundID==in.InboundID&&v.Identity==in.Identity{st.Subscriptions=append(st.Subscriptions,sub);return nil}};return os.ErrNotExist});err!=nil{writeJSON(w,http.StatusConflict,response{"error":"client ownership changed; refresh and retry"});return}
+	  writeJSON(w,http.StatusCreated,response{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})
+	 default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+	 }
+	})))
+	mux.Handle("/api/v1/reseller/subscriptions/",auth.requireReseller(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return};token:=strings.TrimPrefix(r.URL.Path,"/api/v1/reseller/subscriptions/");if token==""||strings.Contains(token,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"invalid subscription token"});return};if r.Method!=http.MethodDelete{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	 removed:=false;err:=db.Update(func(st *store.State)error{next:=make([]store.Subscription,0,len(st.Subscriptions));for _,sub:=range st.Subscriptions{if sub.Token==token&&sub.ResellerID==sess.resellerID{removed=true;continue};next=append(next,sub)};st.Subscriptions=next;return nil});if err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not revoke subscription"});return};if !removed{writeJSON(w,http.StatusNotFound,response{"error":"subscription not found"});return};writeJSON(w,http.StatusOK,response{"revoked":true})
+	})))
 	mux.Handle("/api/v1/reseller/clients/",auth.requireReseller(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 handleResellerClientMutation(w,r,db,auth)
 	})))
