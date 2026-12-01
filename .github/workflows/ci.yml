@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, "feature/**", "integration/**"]
+    branches: [main, "feature/**", "integration/**", "work/**"]
   pull_request:
     branches: [main, "integration/**"]
 permissions:
