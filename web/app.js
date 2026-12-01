@@ -588,7 +588,7 @@ async function renderSubscriptions(){
   const meta=document.createElement("div");meta.className="subscription-meta";
   const name=document.createElement("h3");name.textContent=sub.name||"اشتراک بدون نام";
   const date=document.createElement("small");date.textContent="ایجاد شده · "+(sub.createdAt?new Date(sub.createdAt).toLocaleString("fa-IR"):"—");
-  meta.append(name,date);const status=document.createElement("span");status.className="subscription-status";status.textContent="آماده اتصال";
+  meta.append(name,date);const status=document.createElement("span");status.className="subscription-status";const statusLabels={active:"فعال",expired:"منقضی",disabled:"غیرفعال",missing:"کاربر حذف‌شده",unavailable:"موتور در دسترس نیست",legacy:"اشتراک قدیمی"};status.textContent=statusLabels[sub.status]||"نامشخص";if(sub.status!=="active"&&sub.status!=="legacy")status.classList.add("is-inactive");
   top.append(icon,meta,status);
   const linkbox=document.createElement("div");linkbox.className="subscription-link";
   const linklabel=document.createElement("small");linklabel.textContent="آدرس اختصاصی اشتراک";
