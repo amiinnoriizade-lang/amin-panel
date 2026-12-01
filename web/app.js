@@ -820,6 +820,17 @@ function openForm(kind){
     try{const certs=await api("/api/v1/engine/openvpn-certificates",{method:"POST",body:"{}"});for(const key of ["caCert","caKey","serverCert","serverKey","tlsCrypt"])if(form.elements[key])form.elements[key].value=certs[key]||"";certButton.textContent="✓ گواهی‌ها تولید شدند";}
     catch(err){$("modal-error").textContent="تولید گواهی ناموفق بود: "+err.message;certButton.disabled=false;certButton.textContent="✦ تلاش دوباره برای تولید گواهی"}
    });
+   const certificateGenerators={
+    openconnect:{button:"generate-openconnect-cert",url:"/api/v1/engine/openconnect-certificates",label:"OpenConnect"},
+    sstp:{button:"generate-sstp-cert",url:"/api/v1/engine/sstp-certificates",label:"SSTP"},
+    ikev2:{button:"generate-ikev2-cert",url:"/api/v1/engine/ikev2-certificates",label:"IKEv2"}
+   };
+   const generator=certificateGenerators[protocol];
+   if(generator){const button=form.querySelector("#"+generator.button);if(button)button.addEventListener("click",async()=>{
+    button.disabled=true;button.textContent="در حال تولید امن گواهی…";
+    try{const cert=await api(generator.url,{method:"POST",body:"{}"});if(form.elements.certificate)form.elements.certificate.value=cert.certificate||"";if(form.elements.key)form.elements.key.value=cert.key||"";if(form.elements.caCert)form.elements.caCert.value=cert.caCert||"";button.textContent="✓ گواهی تولید شد"}
+    catch(err){$("modal-error").textContent="تولید گواهی "+generator.label+" ناموفق بود: "+err.message;button.disabled=false;button.textContent="✦ تلاش دوباره برای تولید گواهی"}
+   })}
    if(form.elements.protocol)form.elements.protocol.addEventListener("change",e=>applyProtocol(e.target.value));
   };
   applyProtocol("vless");
