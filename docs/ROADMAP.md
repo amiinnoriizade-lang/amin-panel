@@ -55,8 +55,8 @@ These are explicit release blockers. Existing AminUI source is a reference imple
 - [x] Re-check live client enabled/deleted/expiry state and regenerate supported Xray subscription links from current inbound/client settings on every request.
 - [x] Return live status, expiry and observed upload/download usage in subscription management APIs.
 - [x] Revoke subscription tokens and stop serving links when the linked engine client is disabled or deleted.
-- [ ] Add a dedicated customer-facing subscription detail page with QR code and client update instructions; the current manager lists links and live status/usage/expiry.
-- [x] Test disabled/deleted clients, reseller-owned token creation/revocation, and live engine lookup.
+- [x] Add a customer-facing subscription page with QR code, copyable subscription/config, live usage, quota, protocol and expiry; retain the raw import endpoint at `/sub/{token}`.
+- [x] Test disabled/deleted clients, reseller-owned token creation/revocation, live engine lookup and customer-facing subscription page rendering.
 - [ ] Add changed-credential/quota/expiry regeneration, missing-engine behavior and cross-client isolation test coverage for all supported protocols.
 
 ### Resellers and delegated permissions
