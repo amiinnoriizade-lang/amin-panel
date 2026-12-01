@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -59,10 +60,10 @@ func detectServerLocation(ctx context.Context) (serverLocation, error) {
 	if resp.StatusCode != http.StatusOK { return serverLocation{}, errors.New("IP geolocation provider unavailable") }
 
 	var data ipWhoResponse
-	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 1<<20)).Decode(&data); err != nil { return serverLocation{}, err }
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&data); err != nil { return serverLocation{}, err }
 	if !data.Success { if strings.TrimSpace(data.Message) == "" { data.Message = "IP geolocation failed" }; return serverLocation{}, errors.New(data.Message) }
 	ip := net.ParseIP(strings.TrimSpace(data.IP))
-	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+	if !isPublicServerIP(ip) {
 		return serverLocation{}, errors.New("provider did not return a public server IP")
 	}
 	if len(data.CountryCode) != 2 || strings.TrimSpace(data.Country) == "" {
@@ -85,4 +86,8 @@ func serverLocationHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, value)
+}
+
+func isPublicServerIP(ip net.IP) bool {
+	return ip != nil && ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsMulticast()
 }
