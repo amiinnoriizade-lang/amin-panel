@@ -649,7 +649,13 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 		if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"could not reserve reseller balance: "+err.Error()});return}
 		encoded,err:=json.Marshal(settings);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"could not encode client settings"});return}
 		out,err:=ec.UpdateClient(inboundID,identity,encoded)
-		if err!=nil{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==newIdentity{v.Identity=identity;v.Email=owner.Email;v.ChargedBytes=owner.ChargedBytes;v.ConsumedBytes=owner.ConsumedBytes}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client update; reseller balance reservation was rolled back: "+err.Error()});return}
+		if err!=nil{
+			_,liveClient,checkErr:=findSubscriptionClient(ec,inboundID,newIdentity)
+			if checkErr!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"VPN client update outcome is uncertain; reserved reseller balance was retained for reconciliation"});return}
+			applied:=liveClient!=nil&&int64(numericValue(liveClient["totalGB"]))==newQuota&&stringValue(liveClient["email"])==newEmail&&int64(numericValue(liveClient["expiryTime"]))==int64(numericValue(updatedClient["expiryTime"]))
+			if !applied{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==newIdentity{v.Identity=identity;v.Email=owner.Email;v.ChargedBytes=owner.ChargedBytes;v.ConsumedBytes=owner.ConsumedBytes}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client update; reseller balance reservation was rolled back: "+err.Error()});return}
+			out,_=json.Marshal(map[string]any{"success":true,"reconciled":true})
+		}
 		w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
 	default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
 	}
