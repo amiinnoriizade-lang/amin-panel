@@ -699,7 +699,7 @@ async function renderSubscriptions(){
   const meta=document.createElement("div");meta.className="subscription-meta";
   const name=document.createElement("h3");name.textContent=sub.name||"اشتراک بدون نام";
   const date=document.createElement("small");date.textContent="ایجاد شده · "+(sub.createdAt?new Date(sub.createdAt).toLocaleString("fa-IR"):"—");
-  const liveInfo=document.createElement("small");const expiry=Number(sub.expiryTime)>0?" · پایان "+new Date(Number(sub.expiryTime)).toLocaleDateString("fa-IR"):"";const usage=Number(sub.usedBytes)>0?" · مصرف "+fmtBytes(sub.usedBytes):"";liveInfo.textContent=(usage+expiry)||"وضعیت از موتور VPN دریافت می‌شود";
+  const liveInfo=document.createElement("small");const expiry=Number(sub.expiryTime)>0?" · پایان "+new Date(Number(sub.expiryTime)).toLocaleDateString("fa-IR"):"";const usage=Number(sub.usedBytes)>=0&&Number(sub.totalGB)>0?" · مصرف "+fmtBytes(sub.usedBytes)+" از "+fmtBytes(sub.totalGB):Number(sub.usedBytes)>0?" · مصرف "+fmtBytes(sub.usedBytes):"";liveInfo.textContent=(usage+expiry)||"وضعیت از موتور VPN دریافت می‌شود";
   meta.append(name,date,liveInfo);const status=document.createElement("span");status.className="subscription-status";const statusLabels={active:"فعال",expired:"منقضی",disabled:"غیرفعال",missing:"کاربر حذف‌شده",unavailable:"موتور در دسترس نیست",legacy:"اشتراک قدیمی"};status.textContent=statusLabels[sub.status]||"نامشخص";if(sub.status!=="active"&&sub.status!=="legacy")status.classList.add("is-inactive");
   top.append(icon,meta,status);
   const linkbox=document.createElement("div");linkbox.className="subscription-link";
