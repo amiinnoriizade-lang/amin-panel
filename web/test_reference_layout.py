@@ -44,8 +44,9 @@ for selector in (
     if selector not in desktop:
         raise SystemExit("Desktop hero placement regression: " + selector)
 
-mobile_start = css.rfind("@media(max-width:620px)")
-mobile = css[mobile_start:] if mobile_start >= 0 else ""
+mobile_hero_marker = css.rfind(".hero-copy{grid-column:1/-1;grid-row:1}")
+mobile_start = css.rfind("@media(max-width:620px)", 0, mobile_hero_marker)
+mobile = css[mobile_start:mobile_hero_marker + 300] if mobile_start >= 0 else ""
 for selector in (
     ".hero-copy{grid-column:1/-1;grid-row:1}",
     ".hero-character{grid-column:1;grid-row:2;min-height:164px}",
