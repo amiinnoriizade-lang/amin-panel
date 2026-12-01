@@ -54,7 +54,7 @@ jobs:
           echo "Pinned AminUI engine source: $ENGINE_SHA"
           test "$ENGINE_SHA" = "de0919d5716198b28268e2c82fee3d8b85db0040"
       - name: Test pinned AminUI protocol defaults and TLS certificate requirements
-        working-directory: engine
+        working-directory: engine/amin-vpn-engine
         env:
           CGO_ENABLED: 1
         run: |
