@@ -52,7 +52,7 @@ class DashboardContract(unittest.TestCase):
         self.assertIn("موقعیت سرور اصلی", self.html)
         self.assertNotIn('countryCode","countryCode"', self.js)
         self.assertNotIn("Amsterdam", self.html + self.js)
-        self.assertIn("upload.wikimedia.org", self.js)
+        self.assertIn("isAllowedLandmarkImageURL", (ROOT.parent / "internal/httpapi/location.go").read_text(encoding="utf-8"))
         self.assertIn('id="location-landmark"', self.html)
 
     def test_reference_visual_treatment_is_present(self):
