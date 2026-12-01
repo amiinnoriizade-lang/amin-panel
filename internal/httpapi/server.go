@@ -489,7 +489,7 @@ func resellerPublicView(v store.Reseller)map[string]any{
 }
 func validateResellerInboundIDs(ids []int)([]int,error){
 	if len(ids)==0{return []int{},nil}
-	ec,err:=engine.FromEnv();if err!=nil{return nil,errors.New("VPN engine is required to validate assigned inbounds")};rows,err:=ec.ListInbounds();if err!=nil{return nil,errors.New("could not verify assigned inbounds")}
+	ec,err:=engine.FromEnv();if err!=nil{return nil,errors.New("VPN engine is required to validate assigned inbounds")};rows,err:=ec.ListInbounds();if err!=nil{return nil,errors.New("could not verify assigned inbounds: "+err.Error())}
 	available:=map[int]bool{};for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil{available[int(numericValue(v["id"]))]=true}}
 	seen:=map[int]bool{};out:=make([]int,0,len(ids));for _,id:=range ids{if id<=0||!available[id]{return nil,errors.New("an assigned inbound does not exist")};if !seen[id]{seen[id]=true;out=append(out,id)}};return out,nil
 }
