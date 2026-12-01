@@ -551,12 +551,20 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 	oldQuota,err:=quotaBytes(client["totalGB"]);if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"live client quota is invalid"});return}
 	switch r.Method{
 	case http.MethodDelete:
-		quote,err:=resellerledger.BuildQuote(resellerledger.Profile{AllowanceBytes:profile.AllowanceBytes,SpentBytes:profile.SpentBytes,Unlimited:profile.Unlimited},resellerledger.Input{Delete:true,OldCharged:owner.ChargedBytes,Consumed:consumed})
-		if err!=nil{writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
 		out,err:=ec.DeleteClient(inboundID,identity);if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected deletion: "+err.Error()});return}
-		err=db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes=quote.NewSpentBytes}};next:=make([]store.ResellerClient,0,len(st.ResellerClients));for _,v:=range st.ResellerClients{if !(v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==identity){next=append(next,v)}};st.ResellerClients=next;return nil})
+		var refunded int64
+		err=db.Update(func(st *store.State)error{
+			var currentProfile *store.Reseller;for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{currentProfile=&st.Resellers[i];break}}
+			if currentProfile==nil{return os.ErrNotExist}
+			for i,v:=range st.ResellerClients{if v.ResellerID!=sess.resellerID||v.InboundID!=inboundID||v.Identity!=identity{continue}
+				used:=consumed;if v.ConsumedBytes>used{used=v.ConsumedBytes}
+				q,e:=resellerledger.BuildQuote(resellerledger.Profile{AllowanceBytes:currentProfile.AllowanceBytes,SpentBytes:currentProfile.SpentBytes,Unlimited:currentProfile.Unlimited},resellerledger.Input{Delete:true,OldCharged:v.ChargedBytes,Consumed:used});if e!=nil{return e}
+				refunded=q.RefundBytes;currentProfile.SpentBytes=q.NewSpentBytes;st.ResellerClients=append(st.ResellerClients[:i],st.ResellerClients[i+1:]...);return nil
+			}
+			return os.ErrNotExist
+		})
 		if err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"client was deleted but balance reconciliation failed; contact administrator"});return}
-		writeJSON(w,http.StatusOK,response{"deleted":true,"refundedBytes":quote.RefundBytes,"engine":out})
+		writeJSON(w,http.StatusOK,response{"deleted":true,"refundedBytes":refunded,"engine":out})
 	case http.MethodPatch:
 		var input struct{Settings json.RawMessage `json:"settings"`}
 		if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&input)!=nil||!json.Valid(input.Settings){writeJSON(w,http.StatusBadRequest,response{"error":"invalid client update settings"});return}
