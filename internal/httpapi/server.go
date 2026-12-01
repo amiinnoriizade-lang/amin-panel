@@ -34,9 +34,9 @@ func New() http.Handler {
 	mux.Handle("/api/v1/nodes",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,db.Snapshot().Nodes);return}
 		if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
-		var in struct{Name string `json:"name"`;Address string `json:"address"`;AgentPort int `json:"agentPort"`}
+		var in struct{Name string `json:"name"`;Address string `json:"address"`;AgentPort int `json:"agentPort"`;Country string `json:"country"`;CountryCode string `json:"countryCode"`;City string `json:"city"`}
 		if json.NewDecoder(r.Body).Decode(&in)!=nil||len(strings.TrimSpace(in.Name))<2||len(in.Name)>80||net.ParseIP(in.Address)==nil||in.AgentPort<1||in.AgentPort>65535{writeJSON(w,http.StatusBadRequest,response{"error":"invalid node fields; use an IP address and valid agent port"});return}
-		id:=newID();n:=store.Node{ID:id,Name:in.Name,Address:in.Address,AgentPort:in.AgentPort,Status:"unpaired",CreatedAt:time.Now().UTC()}
+		id:=newID();n:=store.Node{ID:id,Name:in.Name,Address:in.Address,AgentPort:in.AgentPort,Country:strings.TrimSpace(in.Country),CountryCode:strings.ToUpper(strings.TrimSpace(in.CountryCode)),City:strings.TrimSpace(in.City),Status:"unpaired",CreatedAt:time.Now().UTC()}
 		if e:=db.Update(func(s *store.State)error{s.Nodes=append(s.Nodes,n);return nil});e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"storage failure"});return}
 		writeJSON(w,http.StatusCreated,n)
 	})))
