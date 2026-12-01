@@ -54,6 +54,14 @@ class DashboardContract(unittest.TestCase):
         self.assertNotIn("Amsterdam", self.html + self.js)
         self.assertNotIn("upload.wikimedia.org", self.html + self.js)
 
+    def test_reference_visual_treatment_is_present(self):
+        for token in ("@keyframes bolt-flicker", ".hero:after", ".operator-halo",
+                      ".map-pin", "@media(prefers-reduced-motion:reduce)",
+                      "linear-gradient(145deg,#17243bdf"):
+            self.assertIn(token, self.css)
+        self.assertIn('class="hero-operator"', self.html)
+        self.assertIn('class="dashboard-grid"', self.html)
+
     def test_node_form_does_not_require_manual_geolocation(self):
         self.assertNotIn('field("کشور محل سرور","country")', self.js)
         self.assertNotIn('field("کد کشور دوحرفی', self.js)
