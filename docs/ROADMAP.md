@@ -81,6 +81,7 @@ These are explicit release blockers. Existing AminUI source is a reference imple
 
 ### UI and release acceptance
 - [x] Add real navigation/pages for reseller management, reseller workspace and Telegram shop plan/order review.
+- [x] Add AminUI-backed creation forms for the full native/Xray protocol catalogue, protocol-specific client identity modes, OpenVPN/OpenConnect/SSTP/IKEv2 certificate generation, and Xray WireGuard key generation.
 - [ ] Visually verify dashboard and every management page against the approved AMIN reference at desktop and mobile breakpoints, including the saved cyber character, map/country card and live visual effects.
 - [ ] Build a clean-install/upgrade test matrix for supported Ubuntu versions and amd64/arm64; verify backup and rollback.
 - [ ] Publish a release only after protocol E2E, subscription, reseller, shop, security and UI acceptance suites pass.
