@@ -479,8 +479,9 @@ func TestOpenVPNSubscriptionServesLiveProfileAndCustomerCredentials(t *testing.T
   w.Header().Set("Content-Type","application/json")
   switch r.URL.Path{
   case "/panel/panel/api/inbounds/list":
-   flag:="true";if !enabled{flag="false"}
-   _,_=w.Write([]byte(`{"success":true,"msg":"","obj":[{"id":7,"protocol":"openvpn","port":1194,"settings":"{\\"clients\\":[{\\"id\\":\\"alice\\",\\"email\\":\\"alice\\",\\"password\\":\\"client-secret\\",\\"enable\\":`+flag+`}]}"}]}`))
+   settings,_:=json.Marshal(map[string]any{"clients":[]any{map[string]any{"id":"alice","email":"alice","password":"client-secret","enable":enabled}}})
+   body,_:=json.Marshal(map[string]any{"success":true,"msg":"","obj":[]any{map[string]any{"id":7,"protocol":"openvpn","port":1194,"settings":string(settings)}}})
+   _,_=w.Write(body)
   case "/panel/panel/api/inbounds/7/ovpn/udp":
    if r.Host!="example.com"||r.Header.Get("X-Forwarded-Host")!="example.com"{t.Errorf("public host was not forwarded: host=%q xfh=%q",r.Host,r.Header.Get("X-Forwarded-Host"))}
    w.Header().Set("Content-Type","application/x-openvpn-profile")
