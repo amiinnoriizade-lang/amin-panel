@@ -289,3 +289,36 @@ func TestAddInboundSupportsAminUINativeAndXrayProtocols(t *testing.T) {
  for i,p:=range protocols{if got[i].protocol!=p.expected{t.Errorf("%s mapped to %s, want %s",p.input,got[i].protocol,p.expected)}}
  for i,p:=range protocols{if p.input=="wireguard"{secret,ok:=got[i].settings["secretKey"].(string);if !ok||secret==""{t.Fatal("WireGuard server private key was not generated")};pub,ok:=got[i].settings["pubKey"].(string);if !ok||pub==""{t.Fatal("WireGuard server public key was not generated")}};if p.input=="l2tp-raw"&&got[i].settings["allowRaw"]!=true{t.Fatal("L2TP RAW flag was not set")};if p.input=="hysteria2"&&got[i].settings["version"]!=float64(2){t.Fatal("Hysteria 2 version was not preserved")}}
 }
+
+func TestNativeClientConfigExportRoutesForwardPublicHost(t *testing.T) {
+ paths:=map[string]bool{
+  "/panel/panel/api/inbounds/9/ovpn/udp":false,
+  "/panel/panel/api/inbounds/9/wgc-configs":false,
+  "/panel/panel/api/inbounds/9/wgxray-configs":false,
+  "/panel/panel/api/inbounds/9/awg-configs":false,
+  "/panel/panel/api/inbounds/9/gre-configs":false,
+  "/panel/panel/api/inbounds/9/ssh-configs":false,
+  "/panel/panel/api/inbounds/9/ikev2-remote-id":false,
+ }
+ server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if _,ok:=paths[r.URL.Path];!ok{http.NotFound(w,r);return}
+  if r.Host!="vpn.example.com"||r.Header.Get("X-Forwarded-Host")!="vpn.example.com"||r.Header.Get("X-Forwarded-Proto")!="https"{t.Errorf("public host headers missing for %s: Host=%q XFH=%q XFP=%q",r.URL.Path,r.Host,r.Header.Get("X-Forwarded-Host"),r.Header.Get("X-Forwarded-Proto"))}
+  if strings.Contains(r.URL.Path,"-configs")&&r.URL.Query().Get("email")!="alice@example.com"{t.Errorf("email query missing: %s",r.URL.String())}
+  paths[r.URL.Path]=true
+  if strings.HasSuffix(r.URL.Path,"/ovpn/udp"){w.Header().Set("Content-Type","application/x-openvpn-profile");_,_=w.Write([]byte("client\nremote vpn.example.com 1194 udp\n"));return}
+  _,_=w.Write([]byte("{\"success\":true,\"obj\":[{\"config\":\"sample\"}]}"))
+ }))
+ defer server.Close();t.Setenv("AMIN_ENGINE_BASE_URL",server.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+ c,err:=FromEnv();if err!=nil{t.Fatal(err)}
+ if raw,err:=c.GetOpenVPNConfig(9,"udp","vpn.example.com");err!=nil||!strings.Contains(string(raw),"remote vpn.example.com"){t.Fatalf("OpenVPN export=%q err=%v",raw,err)}
+ calls:=[]func()(json.RawMessage,error){
+  func()(json.RawMessage,error){return c.GetWGCConfigs(9,"alice@example.com","vpn.example.com")},
+  func()(json.RawMessage,error){return c.GetWireguardXrayConfigs(9,"alice@example.com","vpn.example.com")},
+  func()(json.RawMessage,error){return c.GetAWGConfigs(9,"alice@example.com","vpn.example.com")},
+  func()(json.RawMessage,error){return c.GetGREConfigs(9,"alice@example.com","vpn.example.com")},
+  func()(json.RawMessage,error){return c.GetSSHConfigs(9,"alice@example.com","vpn.example.com")},
+  func()(json.RawMessage,error){return c.GetIKEv2RemoteID(9,"vpn.example.com")},
+ }
+ for _,call:=range calls{if _,err:=call();err!=nil{t.Fatal(err)}}
+ for path,seen:=range paths{if !seen{t.Errorf("native export endpoint was not called: %s",path)}}
+}
