@@ -495,8 +495,10 @@ func renderLiveSubscription(inbound,client map[string]any,requestHost string)(st
 		user:=base64.StdEncoding.EncodeToString([]byte(method+":"+password));return "ss://"+user+"@"+addr+"?"+query.Encode()+"#"+tag,true
 	case "anytls":
 		password:=stringValue(client["password"]);if password==""{password=identity};if password==""{return "",false};if sni==""{sni=host};q:=url.Values{"security":[]string{"tls"},"sni":[]string{sni}};return "anytls://"+url.QueryEscape(password)+"@"+addr+"?"+q.Encode()+"#"+tag,true
+	case "tuic":
+		password:=stringValue(client["password"]);uuid:=stringValue(client["uuid"]);if uuid==""{uuid=identity};if uuid==""||password==""{return "",false};settings:=objectValue(inbound["settings"]);congestion:=stringValue(settings["congestion_control"]);if congestion==""{congestion="bbr"};q:=url.Values{"congestion_control":[]string{congestion},"udp_relay_mode":[]string{"native"},"alpn":[]string{"h3"}};if sni!=""{q.Set("sni",sni)}else{q.Set("sni",host)};return "tuic://"+url.QueryEscape(uuid)+":"+url.QueryEscape(password)+"@"+addr+"?"+q.Encode()+"#"+tag,true
 	case "hysteria","hysteria2":
-		password:=stringValue(client["password"]);if password==""{password=stringValue(client["auth"])};if password==""{password=identity};if password==""{return "",false};q:=url.Values{"insecure":[]string{"0"}};if sni!=""{q.Set("sni",sni)};settings:=objectValue(inbound["settings"]);if obfs:=stringValue(settings["obfs"]);obfs!=""{q.Set("obfs",obfs)};if obfsPass:=stringValue(settings["obfsPassword"]);obfsPass!=""{q.Set("obfs-password",obfsPass)};return "hysteria2://"+url.QueryEscape(password)+"@"+addr+"/?"+q.Encode()+"#"+tag,true
+		password:=stringValue(client["password"]);if password==""{password=stringValue(client["auth"])};if password==""{password=identity};if password==""{return "",false};q:=url.Values{"insecure":[]string{"0"}};if sni!=""{q.Set("sni",sni)};settings:=objectValue(inbound["settings"]);if obfs:=stringValue(settings["obfs"]);obfs!=""{q.Set("obfs",obfs)};if obfsPass:=stringValue(settings["obfsPassword"]);obfsPass!=""{q.Set("obfs-password",obfsPass)};scheme:="hysteria2";if protocol=="hysteria"&&numericValue(settings["version"])==1{scheme="hysteria"};return scheme+"://"+url.QueryEscape(password)+"@"+addr+"/?"+q.Encode()+"#"+tag,true
 	default:return "",false
 	}
 }
