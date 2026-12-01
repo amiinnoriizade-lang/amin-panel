@@ -1,12 +1,12 @@
 const $=id=>document.getElementById(id);
 const protocolList=[["pptp","PPTP"],["l2tp-raw","L2TP RAW"],["l2tp","L2TP / IPsec"],["openvpn","OpenVPN"],["openconnect","OpenConnect"],["sstp","SSTP"],["ikev2","IKEv2 / IPsec"],["wg-c","WireGuard (kernel)"],["amneziawg","AmneziaWG"],["gre","GRE"],["mtproto","MTProto Proxy"],["ssh","SSH Tunnel"],["wireguard","WireGuard (Xray)"],["vless","VLESS"],["vmess","VMess"],["trojan","Trojan"],["shadowsocks","Shadowsocks"],["anytls","AnyTLS"],["tuic","TUIC"],["naive","Naive"],["hysteria","Hysteria"],["hysteria2","Hysteria 2"]];
-let page="overview",nodes=[],inbounds=[],clients=[],subscriptions=[],engineError="",clientError="";
+let page="overview",role="admin",nodes=[],inbounds=[],clients=[],subscriptions=[],engineError="",clientError="",resellerInfo=null,resellerClients=[],resellerList=[];
 let activeNode=null,nodeCapabilities=null,nodeSystem=null,remoteInbounds=[];
 let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false,systemMetrics=null,worldMapUpdated=0;
 const networkHistory={rx:[],tx:[]};
 async function api(url,opts={}){const headers={"Content-Type":"application/json",...(opts.headers||{})};if(opts.method&&opts.method!=="GET")headers["X-AMIN-REQUEST"]="1";const r=await fetch(url,{...opts,headers,credentials:"same-origin"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"درخواست انجام نشد");return d}
 function showAuth(setup){$("auth").classList.remove("hidden");$("app").classList.add("hidden");$("auth-caption").textContent=setup?"ساخت حساب مدیر اصلی (حداقل ۱۲ نویسه برای رمز عبور)":"ورود به مرکز مدیریت شبکه";$("auth-submit").textContent=setup?"ساخت مدیر و ورود":"ورود امن";$("password").autocomplete=setup?"new-password":"current-password"}
-async function boot(){try{try{const health=await api("/api/v1/health");if($("version-label"))$("version-label").textContent="نسخه "+(health.version||"—")}catch{}const s=await api("/api/v1/auth/status");if(!s.authenticated){showAuth(s.setupRequired);$("auth-form").dataset.setup=s.setupRequired?"1":"0";return} $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("admin-name").textContent=s.username||"مدیر";await loadAll();render();startLiveRefresh()}catch(e){showAuth(false);$("auth-error").textContent=e.message}}
+async function boot(){try{try{const health=await api("/api/v1/health");if($("version-label"))$("version-label").textContent="نسخه "+(health.version||"—")}catch{}const s=await api("/api/v1/auth/status");if(!s.authenticated){showAuth(s.setupRequired);$("auth-form").dataset.setup=s.setupRequired?"1":"0";return}role=s.role||"admin";document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("hidden",role==="reseller"?b.dataset.page!=="reseller":b.dataset.page==="reseller"));$("auth").classList.add("hidden");$("app").classList.remove("hidden");$("admin-name").textContent=s.username||"مدیر";if(role==="reseller"){page="reseller";await loadResellerView();render();return}page="overview";await loadAll();render();startLiveRefresh()}catch(e){showAuth(false);$("auth-error").textContent=e.message}}
 $("auth-form").addEventListener("submit",async e=>{e.preventDefault();$("auth-error").textContent="";const body={username:$("username").value,password:$("password").value};try{await api($("auth-form").dataset.setup==="1"?"/api/v1/auth/setup":"/api/v1/auth/login",{method:"POST",body:JSON.stringify(body)});await boot()}catch(err){$("auth-error").textContent=err.message}});
 $("logout").addEventListener("click",async()=>{try{await api("/api/v1/auth/logout",{method:"POST",body:"{}"})}finally{showAuth(false)}});
 function updateTrafficSamples(rows){
@@ -157,18 +157,75 @@ function startLiveRefresh(){
   finally{pollBusy=false}
  },5000);
 }
+
+async function loadResellerView(){
+ resellerInfo=await api("/api/v1/reseller/me");
+ inbounds=await api("/api/v1/reseller/inbounds");
+ resellerClients=await api("/api/v1/reseller/clients");
+ clients=resellerClients;
+}
+function renderResellerDashboard(){
+ const wrap=$("view");wrap.replaceChildren();wrap.classList.add("subscriptions-view");
+ if(!resellerInfo){const p=document.createElement("div");p.className="empty";p.textContent="اطلاعات نماینده در دسترس نیست.";wrap.append(p);return}
+ const hero=document.createElement("section");hero.className="subscription-hero";
+ const intro=document.createElement("div");intro.className="subscription-intro";
+ const eyebrow=document.createElement("small");eyebrow.textContent="AMIN RESELLER WORKSPACE";
+ const title=document.createElement("h2");title.textContent="پنل فروش و مدیریت کاربران";
+ const desc=document.createElement("p");desc.textContent="فقط اینباندهای اختصاص‌یافته و کاربرانی که با حساب شما ساخته شده‌اند نمایش داده می‌شوند.";
+ intro.append(eyebrow,title,desc);
+ const total=document.createElement("div");total.className="subscription-total";
+ const available=document.createElement("strong");available.textContent=resellerInfo.unlimited?"∞":fmtBytes(resellerInfo.availableBytes||0);
+ const caption=document.createElement("span");caption.textContent=resellerInfo.unlimited?"اعتبار نامحدود":"اعتبار باقی‌مانده";
+ total.append(available,caption);hero.append(intro,total);wrap.append(hero);
+ const summary=document.createElement("div");summary.className="subscription-toolbar";
+ const info=document.createElement("div");info.innerHTML="<b>اعتبار مصرف‌شده: "+fmtBytes(resellerInfo.spentBytes||0)+"</b><small>اینباندهای مجاز: "+inbounds.length+" · کاربران اختصاصی: "+resellerClients.length+"</small>";
+ const refresh=document.createElement("button");refresh.className="secondary";refresh.textContent="↻ تازه‌سازی";refresh.onclick=async()=>{try{await loadResellerView();render()}catch(e){alert(e.message)}};
+ summary.append(info,refresh);wrap.append(summary);
+ if(!resellerClients.length){const empty=document.createElement("div");empty.className="empty subscription-empty";empty.textContent="هنوز کاربری توسط شما ساخته نشده است. برای ایجاد اولین حساب VPN از دکمه افزودن کاربر استفاده کنید.";wrap.append(empty);return}
+ const table=document.createElement("table");table.className="data-table";const head=document.createElement("thead"),hr=document.createElement("tr");
+ ["نام کاربر","اینباند","پروتکل","وضعیت","مصرف","سهمیه","انقضا","اتصال"].forEach(x=>{const th=document.createElement("th");th.textContent=x;hr.append(th)});head.append(hr);table.append(head);
+ const body=document.createElement("tbody");
+ resellerClients.forEach(x=>{const tr=document.createElement("tr"),used=Number(x.up||0)+Number(x.down||0),expiry=Number(x.expiryTime)>0?new Date(Number(x.expiryTime)).toLocaleDateString("fa-IR"):"بدون انقضا",quota=Number(x.totalGB)>0?fmtBytes(x.totalGB):"نامحدود";
+ [x.email||x.username||x.identity,x.inboundName||("#"+x.inboundId),String(x.protocol||"").toUpperCase(),x.enable===false?"غیرفعال":x.online===true?"آنلاین":"فعال",fmtBytes(used),quota,expiry].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
+ const td=document.createElement("td"),share=document.createElement("button");share.className="primary";share.textContent="کد اتصال";share.onclick=()=>{const cfg=connectionConfig(x);if(cfg)showConnectionDialog(cfg,x.email||"کاربر");else alert("برای این پروتکل لینک استاندارد آماده نیست")};td.append(share);tr.append(td);body.append(tr)});
+ table.append(body);wrap.append(table);
+}
+async function renderResellersPage(){
+ const wrap=$("view");wrap.replaceChildren();wrap.classList.add("subscriptions-view");
+ let rows=[];try{rows=await api("/api/v1/resellers");resellerList=Array.isArray(rows)?rows:[]}catch(e){const p=document.createElement("div");p.className="empty";p.textContent="دریافت نمایندگان ناموفق بود: "+e.message;wrap.append(p);return}
+ const hero=document.createElement("section");hero.className="subscription-hero";const intro=document.createElement("div");intro.className="subscription-intro";const eyebrow=document.createElement("small");eyebrow.textContent="AMIN RESELLER CONTROL";const title=document.createElement("h2");title.textContent="مدیریت نمایندگان فروش";const desc=document.createElement("p");desc.textContent="حساب نماینده، اعتبار ترافیک، حداقل سهمیه و اینباندهای مجاز را مدیریت کنید.";intro.append(eyebrow,title,desc);const total=document.createElement("div");total.className="subscription-total";const n=document.createElement("strong");n.textContent=String(rows.length);const cap=document.createElement("span");cap.textContent="نماینده";total.append(n,cap);hero.append(intro,total);wrap.append(hero);
+ if(!rows.length){const empty=document.createElement("div");empty.className="empty subscription-empty";empty.textContent="هنوز نماینده‌ای ایجاد نشده است.";wrap.append(empty);return}
+ const grid=document.createElement("div");grid.className="subscription-grid";
+ rows.forEach(v=>{const card=document.createElement("article");card.className="subscription-card";const top=document.createElement("div");top.className="subscription-card-top";const icon=document.createElement("span");icon.className="subscription-icon";icon.textContent="♙";const meta=document.createElement("div");meta.className="subscription-meta";const name=document.createElement("h3");name.textContent=v.nickname?v.username+" · "+v.nickname:v.username;const state=document.createElement("small");state.textContent=(v.enable?"فعال":"غیرفعال")+" · "+(v.inboundIds?.length||0)+" اینباند";meta.append(name,state);const status=document.createElement("span");status.className="subscription-status"+(v.enable?"":" is-inactive");status.textContent=v.enable?"فعال":"غیرفعال";top.append(icon,meta,status);const details=document.createElement("div");details.className="subscription-link";const balance=document.createElement("b");balance.textContent=v.unlimited?"اعتبار نامحدود":"مصرف "+fmtBytes(v.spentBytes||0)+" از "+fmtBytes(v.allowanceBytes||0);const available=document.createElement("small");available.textContent=v.unlimited?"محدودیت اعتبار ندارد":"باقی‌مانده: "+fmtBytes(v.availableBytes||0);const rules=document.createElement("small");rules.textContent="روز به‌ازای GB: "+(v.daysPerGb||0)+" · حداقل ساخت: "+(v.minCreateGb||0)+" GB · حداقل افزایش: "+(v.minAddGb||0)+" GB";details.append(balance,available,rules);const actions=document.createElement("div");actions.className="subscription-actions";const edit=document.createElement("button");edit.className="primary";edit.textContent="ویرایش";edit.onclick=()=>openResellerForm(v);const recharge=document.createElement("button");recharge.className="secondary";recharge.textContent="شارژ اعتبار";recharge.onclick=async()=>{const amount=prompt("مقدار شارژ یا کسر اعتبار بر حسب GB را وارد کنید (برای کسر عدد منفی):","10");if(amount===null)return;const gb=Number(amount);if(!Number.isFinite(gb)||gb===0){alert("مقدار نامعتبر است");return}try{await api("/api/v1/resellers/"+encodeURIComponent(v.id)+"/recharge",{method:"POST",body:JSON.stringify({deltaBytes:Math.round(gb*1073741824)})});await renderResellersPage()}catch(e){alert(e.message)}};const del=document.createElement("button");del.className="danger";del.textContent="حذف";del.onclick=async()=>{if(!confirm("نماینده حذف شود؟ اگر هنوز کاربر اختصاصی دارد ابتدا باید حساب‌هایش تعیین تکلیف شوند."))return;try{await api("/api/v1/resellers/"+encodeURIComponent(v.id),{method:"DELETE",body:"{}"});await renderResellersPage()}catch(e){alert(e.message)}};actions.append(edit,recharge,del);card.append(top,details,actions);grid.append(card)});
+ wrap.append(grid)
+}
+async function openResellerForm(existing=null){
+ const isEdit=!!existing;$("modal-error").textContent="";$("modal-title").textContent=isEdit?"ویرایش نماینده فروش":"ایجاد نماینده فروش";
+ let choices=[];try{choices=await api("/api/v1/resellers/inbounds")}catch(e){if(!isEdit)choices=[]}
+ const form=$("data-form");form.innerHTML='<div class="form-grid">'+(isEdit?'':'<label class="field">نام کاربری<input name="username" required minlength="3" maxlength="64"></label><label class="field">رمز عبور اولیه<input name="password" type="password" required minlength="12" maxlength="256"></label>')+'<label class="field">نام نمایشی<input name="nickname" maxlength="80"></label>'+(isEdit?'<label class="field">رمز جدید (اختیاری)<input name="password" type="password" minlength="12" maxlength="256" placeholder="خالی = بدون تغییر"></label>':'<label class="field">اعتبار اولیه (GB)<input name="allowanceGb" type="number" min="0" step="0.1" value="10"></label>')+'<label class="field">روز به‌ازای هر GB (۰ = انتخاب آزاد)<input name="daysPerGb" type="number" min="0" step="1" value="0"></label><label class="field">حداقل سهمیه ساخت (GB)<input name="minCreateGb" type="number" min="0" step="1" value="0"></label><label class="field">حداقل افزایش سهمیه (GB)<input name="minAddGb" type="number" min="0" step="1" value="0"></label></div><div class="inbound-section"><h4>دسترسی‌ها</h4><label class="field check-field"><input name="enable" type="checkbox" checked> حساب فعال باشد</label><label class="field check-field"><input name="unlimited" type="checkbox"> اعتبار نامحدود</label><label class="field check-field"><input name="allowExternalProxy" type="checkbox"> اجازه External Proxy</label><div id="reseller-inbound-options" class="form-grid"></div></div><button class="primary" type="submit">ذخیره نماینده</button>';
+ const set=(name,value)=>{const el=form.elements.namedItem(name);if(el)el.value=value??""};
+ set("nickname",existing?.nickname||"");set("daysPerGb",existing?.daysPerGb||0);set("minCreateGb",existing?.minCreateGb||0);set("minAddGb",existing?.minAddGb||0);
+ if(existing){form.elements.enable.checked=!!existing.enable;form.elements.unlimited.checked=!!existing.unlimited;form.elements.allowExternalProxy.checked=!!existing.allowExternalProxy}
+ const options=form.querySelector("#reseller-inbound-options");
+ if(!choices.length){const note=document.createElement("p");note.className="muted";note.textContent="برای اختصاص اینباند، موتور VPN باید در دسترس باشد.";options.append(note)}
+ choices.forEach(v=>{const label=document.createElement("label");label.className="field check-field";const input=document.createElement("input");input.type="checkbox";input.name="inboundIds";input.value=String(v.id);input.checked=!!existing?.inboundIds?.includes(Number(v.id));const text=document.createElement("span");text.textContent=(v.name||("Inbound #"+v.id))+" · "+String(v.protocol||"").toUpperCase()+" · "+v.port;label.append(input,text);options.append(label)});
+ $("modal").classList.remove("hidden");
+ form.onsubmit=async e=>{e.preventDefault();$("modal-error").textContent="";const body={nickname:form.elements.nickname.value.trim(),daysPerGb:Number(form.elements.daysPerGb.value)||0,minCreateGb:Number(form.elements.minCreateGb.value)||0,minAddGb:Number(form.elements.minAddGb.value)||0,enable:form.elements.enable.checked,unlimited:form.elements.unlimited.checked,allowExternalProxy:form.elements.allowExternalProxy.checked,inboundIds:[...form.querySelectorAll('input[name="inboundIds"]:checked')].map(x=>Number(x.value))};if(form.elements.password?.value)body.password=form.elements.password.value;if(!isEdit){body.username=form.elements.username.value.trim();body.password=form.elements.password.value;body.allowanceBytes=Math.round((Number(form.elements.allowanceGb.value)||0)*1073741824)}try{await api(isEdit?"/api/v1/resellers/"+encodeURIComponent(existing.id):"/api/v1/resellers",{method:isEdit?"PATCH":"POST",body:JSON.stringify(body)});$("modal").classList.add("hidden");await renderResellersPage()}catch(err){$("modal-error").textContent=err.message}}
+}
+
 function render(){
  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
- const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",subscriptions:"اشتراک‌ها",protocols:"پروتکل‌ها"};
- $("page-title").textContent=titles[page];
+ const titles={overview:"نمای کلی",nodes:"سرورها و نودها",inbounds:"اینباندها",clients:"کاربران",subscriptions:"اشتراک‌ها",resellers:"مدیریت نمایندگان",reseller:"پنل فروش من",protocols:"پروتکل‌ها"};
+ $("page-title").textContent=titles[page]||"AMIN PANEL";
  $("section-title").textContent=page==="overview"?"مدیریت شبکه":titles[page];
- $("add-action").classList.toggle("hidden",page==="overview"||page==="protocols"||page==="subscriptions"||(page==="nodes"&&!!activeNode));
- $("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"?"＋ افزودن کاربر":"＋ افزودن اینباند";
+ const canAdd=["nodes","inbounds","clients","resellers","reseller"].includes(page)&&!(page==="nodes"&&!!activeNode);
+ $("add-action").classList.toggle("hidden",!canAdd);
+ $("add-action").textContent=page==="nodes"?"＋ افزودن نود":page==="clients"||page==="reseller"?"＋ افزودن کاربر":page==="resellers"?"＋ افزودن نماینده":"＋ افزودن اینباند";
  const notice=$("notice");
  notice.classList.toggle("hidden",!["overview","inbounds","nodes"].includes(page));
- if(page==="overview") notice.textContent="موتور VPN همراه AMIN PANEL نصب و به‌صورت سرویس مستقل مدیریت می‌شود؛ API مدیریتی آن فقط روی localhost در دسترس است و برای استفاده نیازی به نصب پنل دیگری نیست. آزمون اتصال واقعی همه پروتکل‌ها و کنترل کامل نودهای راه دور هنوز تکمیل نشده است.";
- else if(page==="inbounds") notice.textContent="عملیات اینباندها مستقیماً از طریق API موتور همراه AMIN PANEL انجام می‌شود. تغییر پروتکل یک Inbound به‌صورت درجا مجاز نیست؛ برای تغییر پروتکل باید آن را حذف و دوباره ایجاد کنید.";
- else if(page==="nodes") notice.textContent="نودهای ثبت‌شده پس از دریافت موقعیت IP عمومی روی نقشه جهان نمایش داده می‌شوند. مدیریت Agent و قابلیت‌های راه‌دور به وضعیت اتصال واقعی Agent وابسته است.";
+ if(page==="overview") notice.textContent="موتور VPN همراه AMIN PANEL نصب و به‌صورت سرویس مستقل مدیریت می‌شود؛ API مدیریتی آن فقط روی localhost در دسترس است و آزمون اتصال واقعی همه پروتکل‌ها باید روی سرور انجام شود.";
+ else if(page==="inbounds") notice.textContent="عملیات اینباندها مستقیماً از طریق API موتور همراه AMIN PANEL انجام می‌شود. تغییر پروتکل یک Inbound به‌صورت درجا مجاز نیست.";
+ else if(page==="nodes") notice.textContent="وضعیت نودها و Agent از پاسخ واقعی سرویس دریافت می‌شود.";
  $("protocol-grid").classList.toggle("hidden",page!=="protocols");
  $("view").classList.toggle("hidden",page==="protocols"||page==="overview");
  document.querySelectorAll(".hero,.stats,.dashboard-grid").forEach(el=>el.classList.toggle("hidden",page!=="overview"));
@@ -178,6 +235,8 @@ function render(){
  else if(page==="inbounds")renderEngineInbounds();
  else if(page==="clients")renderEngineClients();
  else if(page==="subscriptions")renderSubscriptions();
+ else if(page==="resellers")void renderResellersPage();
+ else if(page==="reseller")renderResellerDashboard();
 }
 function renderNodes(){
  if(activeNode){renderNodeInbounds();return}
@@ -430,7 +489,7 @@ function openClientEditor({inboundId,protocol,identity,raw,email}){
    const url=isEdit?"/api/v1/engine/clients/"+inboundId+"/"+encodeURIComponent(identity):"/api/v1/engine/clients";
    const body=isEdit?{settings:{clients:[client]}}:{inboundId:Number(inboundId),settings:{clients:[client]}};
    await api(url,{method:isEdit?"PATCH":"POST",body:JSON.stringify(body)});
-   $("modal").classList.add("hidden");await loadAll();render();
+   $("modal").classList.add("hidden");if(role==="reseller"){await loadResellerView();page="reseller";render()}else{await loadAll();render()}
   }catch(err){$("modal-error").textContent=err.message}
  };
 }
@@ -746,7 +805,7 @@ function openForm(kind){
    }catch(err){$("modal-error").textContent=err.message||"تنظیمات پروتکل معتبر نیست";return}
   }
   try{
-   const url=kind==="nodes"?"/api/v1/nodes":kind==="clients"?"/api/v1/engine/clients":"/api/v1/engine/inbounds";
+   const url=kind==="nodes"?"/api/v1/nodes":kind==="clients"?(role==="reseller"?"/api/v1/reseller/clients":"/api/v1/engine/clients"):"/api/v1/engine/inbounds";
    const body=kind==="nodes"?obj:kind==="clients"?{inboundId:obj.inboundId,settings:{clients:[readClientEditor(e.target,inbounds.find(x=>Number(x.id)===obj.inboundId)?.protocol||"vless",{})]}}:{name:obj.name,protocol:obj.protocol,port:obj.port,listen:obj.listen||"",enabled:obj.enabled,settings:obj.settings,streamSettings:obj.streamSettings,sniffing:obj.sniffing};
    await api(url,{method:"POST",body:JSON.stringify(body)});
    $("modal").classList.add("hidden");await loadAll();render();
