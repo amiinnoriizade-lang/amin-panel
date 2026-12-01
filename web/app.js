@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const protocolList=[["pptp","PPTP"],["l2tp-raw","L2TP RAW"],["l2tp","L2TP / IPsec"],["openvpn","OpenVPN"],["openconnect","OpenConnect"],["sstp","SSTP"],["ikev2","IKEv2 / IPsec"],["wg-c","WireGuard (kernel)"],["amneziawg","AmneziaWG"],["gre","GRE"],["mtproto","MTProto Proxy"],["ssh","SSH Tunnel"],["wireguard","WireGuard (Xray)"],["vless","VLESS"],["vmess","VMess"],["trojan","Trojan"],["shadowsocks","Shadowsocks"],["anytls","AnyTLS"],["tuic","TUIC"],["naive","Naive"],["hysteria","Hysteria"],["hysteria2","Hysteria 2"]];
-let page="overview",role="admin",nodes=[],inbounds=[],clients=[],subscriptions=[],engineError="",clientError="",resellerInfo=null,resellerClients=[],resellerList=[];
+let page="overview",role="admin",nodes=[],inbounds=[],clients=[],subscriptions=[],engineError="",clientError="",resellerInfo=null,resellerClients=[],resellerSubscriptions=[],resellerList=[];
 let activeNode=null,nodeCapabilities=null,nodeSystem=null,remoteInbounds=[];
 let trafficSamples=new Map(),liveSpeeds=new Map(),pollTimer=null,pollBusy=false,systemMetrics=null,worldMapUpdated=0;
 const networkHistory={rx:[],tx:[]};
@@ -162,6 +162,7 @@ async function loadResellerView(){
  resellerInfo=await api("/api/v1/reseller/me");
  inbounds=await api("/api/v1/reseller/inbounds");
  resellerClients=await api("/api/v1/reseller/clients");
+ resellerSubscriptions=await api("/api/v1/reseller/subscriptions");
  clients=resellerClients;
 }
 function renderResellerDashboard(){
@@ -187,8 +188,9 @@ function renderResellerDashboard(){
  const body=document.createElement("tbody");
  resellerClients.forEach(x=>{const tr=document.createElement("tr"),used=Number(x.up||0)+Number(x.down||0),expiry=Number(x.expiryTime)>0?new Date(Number(x.expiryTime)).toLocaleDateString("fa-IR"):"بدون انقضا",quota=Number(x.totalGB)>0?fmtBytes(x.totalGB):"نامحدود";
  [x.email||x.username||x.identity,x.inboundName||("#"+x.inboundId),String(x.protocol||"").toUpperCase(),x.enable===false?"غیرفعال":x.online===true?"آنلاین":"فعال",fmtBytes(used),quota,expiry].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"—");tr.append(td)});
- const td=document.createElement("td"),share=document.createElement("button"),edit=document.createElement("button"),del=document.createElement("button");share.className="primary";share.textContent="کد اتصال";share.onclick=()=>{const cfg=connectionConfig(x);if(cfg)showConnectionDialog(cfg,x.email||"کاربر");else alert("برای این پروتکل لینک استاندارد آماده نیست")};edit.className="secondary";edit.textContent="ویرایش";edit.onclick=()=>openClientEditor(x);del.className="danger";del.textContent="حذف";del.onclick=async()=>{if(!confirm("این کاربر و دسترسی VPN او حذف شود؟ اعتبار مصرف‌نشده به حساب نماینده برمی‌گردد."))return;try{await api("/api/v1/reseller/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadResellerView();render()}catch(e){alert(e.message)}};td.append(share,edit,del);tr.append(td);body.append(tr)});
+ const td=document.createElement("td"),share=document.createElement("button"),sub=document.createElement("button"),edit=document.createElement("button"),del=document.createElement("button");share.className="primary";share.textContent="کد اتصال";share.onclick=()=>{const cfg=connectionConfig(x);if(cfg)showConnectionDialog(cfg,x.email||"کاربر");else alert("برای این پروتکل لینک استاندارد آماده نیست")};sub.className="secondary";sub.textContent="اشتراک";sub.disabled=!connectionConfig(x);sub.onclick=()=>createSubscription(x);edit.className="secondary";edit.textContent="ویرایش";edit.onclick=()=>openClientEditor(x);del.className="danger";del.textContent="حذف";del.onclick=async()=>{if(!confirm("این کاربر و دسترسی VPN او حذف شود؟ اعتبار مصرف‌نشده به حساب نماینده برمی‌گردد."))return;try{await api("/api/v1/reseller/clients/"+x.inboundId+"/"+encodeURIComponent(x.identity),{method:"DELETE",body:"{}"});await loadResellerView();render()}catch(e){alert(e.message)}};td.append(share,sub,edit,del);tr.append(td);body.append(tr)});
  table.append(body);wrap.append(table);
+ if(resellerSubscriptions.length){const section=document.createElement("section");section.className="subscription-section";const heading=document.createElement("h3");heading.textContent="لینک‌های اشتراک شما";section.append(heading);const grid=document.createElement("div");grid.className="subscription-grid";resellerSubscriptions.forEach(sub=>{const card=document.createElement("article");card.className="subscription-card";const title=document.createElement("h3");title.textContent=sub.name||"اشتراک";const link=document.createElement("code");const url=window.location.origin+"/sub/"+encodeURIComponent(sub.token);link.textContent=url;link.dir="ltr";const actions=document.createElement("div");actions.className="subscription-actions";const copy=document.createElement("button");copy.className="primary";copy.textContent="کپی لینک";copy.onclick=async()=>{const ok=await copyText(url);copy.textContent=ok?"کپی شد":"کپی نشد"};const revoke=document.createElement("button");revoke.className="danger";revoke.textContent="لغو اشتراک";revoke.onclick=async()=>{if(!confirm("این لینک اشتراک باطل شود؟"))return;try{await api("/api/v1/reseller/subscriptions/"+encodeURIComponent(sub.token),{method:"DELETE",body:"{}"});await loadResellerView();render()}catch(e){alert(e.message)}};actions.append(copy,revoke);card.append(title,link,actions);grid.append(card)});section.append(grid);wrap.append(section)}
 }
 async function renderResellersPage(){
  const wrap=$("view");wrap.replaceChildren();wrap.classList.add("subscriptions-view");
@@ -589,7 +591,8 @@ async function createSubscription(x){
  const name=String(x.email||x.username||"AMIN VPN user");
  try{
   const content=btoa(unescape(encodeURIComponent(config)));
-  const result=await api("/api/v1/subscriptions",{method:"POST",body:JSON.stringify({name,content,inboundId:Number(x.inboundId),identity:String(x.identity||"")})});
+  const result=await api(role==="reseller"?"/api/v1/reseller/subscriptions":"/api/v1/subscriptions",{method:"POST",body:JSON.stringify({name,content,inboundId:Number(x.inboundId),identity:String(x.identity||"")})});
+  if(role==="reseller")await loadResellerView();
   const url=window.location.origin+"/sub/"+result.token;
   $("modal-title").textContent="اشتراک ساخته شد · "+name;
   $("data-form").innerHTML='<div class="share-dialog"><div id="subscription-qr" class="qr-box"></div><label class="field">آدرس اشتراک<textarea id="subscription-value" rows="3" readonly></textarea></label><div class="share-actions"><button type="button" class="primary" id="copy-subscription">کپی آدرس</button><button type="button" id="close-subscription">بستن</button></div><p class="muted">این آدرس فقط تنظیمات همین کاربر را منتشر می‌کند. آن را محرمانه نگه دارید.</p></div>';
