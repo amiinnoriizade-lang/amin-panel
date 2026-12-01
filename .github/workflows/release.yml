@@ -158,6 +158,7 @@ jobs:
           install -m 0755 dist/amin-vpn-engine "dist/${PKG}/engine/amin-vpn-engine"
           (cd "dist/${PKG}/engine" && sha256sum amin-vpn-engine > amin-vpn-engine.sha256)
           cp -a web install.sh systemd "dist/${PKG}/"
+          chmod 0755 "dist/${PKG}/install.sh"
           mkdir -p "dist/${PKG}/remote-node"
           install -m 0755 dist/amin-node-agent "dist/${PKG}/remote-node/amin-node-agent"
           cp -a remote-node/install-node-agent.sh remote-node/amin-node-agent.service remote-node/README.md "dist/${PKG}/remote-node/"
