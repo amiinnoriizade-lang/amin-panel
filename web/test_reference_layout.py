@@ -64,7 +64,7 @@ for feature in ("function updateSystemMetrics", "function refreshWorldMap", "fun
 # approved customer-facing experience, not just the dashboard hero.
 required_html += (
     'id="auth-form"',
-    'id="auth-card"',
+    'class="auth-card"',
     'data-page="subscriptions"',
     'data-page="shop"',
     'data-page="protocols"',
