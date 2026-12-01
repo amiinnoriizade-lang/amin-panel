@@ -878,15 +878,26 @@ function openForm(kind){
      if(!e.target.elements.udpEnable.checked&&!e.target.elements.tcpEnable.checked)throw Error("حداقل یکی از UDP یا TCP باید فعال باشد");
      if(!obj.caCert||!obj.caKey||!obj.serverCert||!obj.serverKey)throw Error("برای OpenVPN باید CA و Server Certificate و کلیدهای خصوصی PEM وارد شوند");
      settings={...inboundDefaults("openvpn").settings,udpEnable:!!e.target.elements.udpEnable.checked,tcpEnable:!!e.target.elements.tcpEnable.checked,separatePorts:!!e.target.elements.separatePorts.checked,tcpPort:Number(obj.tcpPort)||obj.port,tlsCryptEnable:!!e.target.elements.tlsCryptEnable.checked,friendlyName:obj.friendlyName||"",dns1:obj.dns1||"8.8.8.8",dns2:obj.dns2||"8.8.4.4",mtu:Number(obj.mtu)||1500,caCert:obj.caCert,caKey:obj.caKey,serverCert:obj.serverCert,serverKey:obj.serverKey,tlsCrypt:obj.tlsCrypt||"",cipherMode:obj.cipherMode||"new",ciphers:obj.cipherMode==="new"?["AES-256-GCM","AES-128-GCM","CHACHA20-POLY1305"]:inboundDefaults("openvpn").settings.ciphers,clients:[]};
+    }else if(["openconnect","sstp","ikev2"].includes(obj.protocol)){
+     const defaults=inboundDefaults(obj.protocol).settings;
+     if(!obj.certificate||!obj.key)throw Error("برای این پروتکل باید Certificate و Private Key تولید یا وارد شوند");
+     if(obj.protocol==="ikev2"&&!obj.caCert)throw Error("برای IKEv2 گواهی CA الزامی است");
+     settings={...defaults,dns1:obj.dns1||"8.8.8.8",dns2:obj.dns2||"8.8.4.4",mtu:Number(obj.mtu)||(obj.protocol==="openconnect"?1420:1400),tlsUseFile:false,certificate:obj.certificate,key:obj.key,caCert:obj.caCert||"",userLimit:Number(obj.userLimit)||10,clients:[]};
+     if(obj.protocol==="ikev2"){settings.authMode=obj.authMode||"eap-mschapv2";settings.psk=obj.authMode==="psk"?(obj.psk||""):"";settings.serverAddr=obj.serverAddr||"";settings.nattPort=Number(obj.nattPort)||4500;if(settings.authMode==="psk"&&settings.psk.length<16)throw Error("IKEv2 PSK باید حداقل ۱۶ نویسه باشد");}
+     streamSettings={};sniffing={};
     }else{
-     settings=inboundDefaults(obj.protocol).settings;
+     const defaults=inboundDefaults(obj.protocol);
+     settings=defaults.settings;
      if(obj.settings)settings=JSON.parse(obj.settings);
-     const transport=obj.transport||"tcp",security=obj.security||"none";streamSettings={network:transport,security};
-     if(transport==="ws")streamSettings.wsSettings={path:obj.wsPath||"/",headers:obj.wsHost?{Host:obj.wsHost}:{}};
-     if(transport==="grpc")streamSettings.grpcSettings={serviceName:obj.serviceName||"",multiMode:false};
-     if(security==="tls"){if(!obj.serverName||!obj.certificateFile||!obj.keyFile)throw Error("برای TLS دامنه، مسیر Certificate و مسیر Key الزامی است");streamSettings.tlsSettings={serverName:obj.serverName,fingerprint:obj.fingerprint||"chrome",certificates:[{certificateFile:obj.certificateFile,keyFile:obj.keyFile}]};}
-     if(security==="reality"){if(!obj.serverName||!obj.privateKey)throw Error("برای Reality دامنه و Private Key الزامی است");streamSettings.realitySettings={show:false,dest:obj.serverName+":443",xver:0,serverNames:[obj.serverName],privateKey:obj.privateKey,shortIds:obj.shortId?[obj.shortId]:[""],publicKey:obj.publicKey||""};}
-     sniffing={enabled:false,destOverride:["http","tls","quic","fakedns"],metadataOnly:false,routeOnly:false};
+     const xrayProtocols=["vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria","hysteria2","naive","wireguard"];
+     if(xrayProtocols.includes(obj.protocol)){
+      const transport=obj.transport||"tcp",security=obj.security||"none";streamSettings={network:transport,security};
+      if(transport==="ws")streamSettings.wsSettings={path:obj.wsPath||"/",headers:obj.wsHost?{Host:obj.wsHost}:{}};
+      if(transport==="grpc")streamSettings.grpcSettings={serviceName:obj.serviceName||"",multiMode:false};
+      if(security==="tls"){if(!obj.serverName||!obj.certificateFile||!obj.keyFile)throw Error("برای TLS دامنه، مسیر Certificate و مسیر Key الزامی است");streamSettings.tlsSettings={serverName:obj.serverName,fingerprint:obj.fingerprint||"chrome",certificates:[{certificateFile:obj.certificateFile,keyFile:obj.keyFile}]};}
+      if(security==="reality"){if(!obj.serverName||!obj.privateKey)throw Error("برای Reality دامنه و Private Key الزامی است");streamSettings.realitySettings={show:false,dest:obj.serverName+":443",xver:0,serverNames:[obj.serverName],privateKey:obj.privateKey,shortIds:obj.shortId?[obj.shortId]:[""],publicKey:obj.publicKey||""};}
+      sniffing={enabled:false,destOverride:["http","tls","quic","fakedns"],metadataOnly:false,routeOnly:false};
+     }else{streamSettings=defaults.streamSettings||{};sniffing=defaults.sniffing||{};}
     }
     obj.settings=settings;obj.streamSettings=streamSettings;obj.sniffing=sniffing;
    }catch(err){$("modal-error").textContent=err.message||"تنظیمات پروتکل معتبر نیست";return}
