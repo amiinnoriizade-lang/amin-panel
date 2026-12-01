@@ -358,7 +358,7 @@ func TestResellerAccountsAreIsolatedFromAdminAPIs(t *testing.T) {
 
 
 func TestResellerCreateClientReservesTrafficAndScopesOwnership(t *testing.T) {
-	engineClient:=`{"id":"client-uuid-7","email":"sales-user","enable":true,"totalGB":1073741824}`
+	engineClient:=""
 	engineServer:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		w.Header().Set("Content-Type","application/json")
 		switch r.URL.Path{
