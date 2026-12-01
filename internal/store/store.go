@@ -14,7 +14,33 @@ type Node struct { ID string `json:"id"`; Name string `json:"name"`; Address str
 type Inbound struct { ID string `json:"id"`; NodeID string `json:"nodeId"`; Name string `json:"name"`; Protocol string `json:"protocol"`; Port int `json:"port"`; Status string `json:"status"`; CreatedAt time.Time `json:"createdAt"` }
 type Client struct { ID string `json:"id"`; InboundID string `json:"inboundId"`; Username string `json:"username"`; Enabled bool `json:"enabled"`; CreatedAt time.Time `json:"createdAt"` }
 type Subscription struct { Token string `json:"token"`; Name string `json:"name"`; Content string `json:"content"`; InboundID int `json:"inboundId,omitempty"`; Identity string `json:"identity,omitempty"`; CreatedAt time.Time `json:"createdAt"` }
-type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"nodes"`; Inbounds []Inbound `json:"inbounds"`; Clients []Client `json:"clients"`; Subscriptions []Subscription `json:"subscriptions,omitempty"` }
+type Reseller struct {
+	ID string `json:"id"`
+	Username string `json:"username"`
+	Salt string `json:"salt"`
+	PasswordHash string `json:"passwordHash"`
+	Nickname string `json:"nickname,omitempty"`
+	Enable bool `json:"enable"`
+	Unlimited bool `json:"unlimited"`
+	AllowanceBytes int64 `json:"allowanceBytes"`
+	SpentBytes int64 `json:"spentBytes"`
+	DaysPerGB int64 `json:"daysPerGb"`
+	MinCreateGB int64 `json:"minCreateGb"`
+	MinAddGB int64 `json:"minAddGb"`
+	AllowExternalProxy bool `json:"allowExternalProxy"`
+	InboundIDs []int `json:"inboundIds"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+type ResellerClient struct {
+	ResellerID string `json:"resellerId"`
+	InboundID int `json:"inboundId"`
+	Identity string `json:"identity"`
+	Email string `json:"email"`
+	ChargedBytes int64 `json:"chargedBytes"`
+	ConsumedBytes int64 `json:"consumedBytes"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"nodes"`; Inbounds []Inbound `json:"inbounds"`; Clients []Client `json:"clients"`; Subscriptions []Subscription `json:"subscriptions,omitempty"`; Resellers []Reseller `json:"resellers,omitempty"`; ResellerClients []ResellerClient `json:"resellerClients,omitempty"` }
 
 type Store struct { mu sync.RWMutex; path string; state State }
 
@@ -31,6 +57,8 @@ func Open(path string) (*Store,error) {
 	if s.state.Inbounds==nil{s.state.Inbounds=[]Inbound{}}
 	if s.state.Clients==nil{s.state.Clients=[]Client{}}
 	if s.state.Subscriptions==nil{s.state.Subscriptions=[]Subscription{}}
+	if s.state.Resellers==nil{s.state.Resellers=[]Reseller{}}
+	if s.state.ResellerClients==nil{s.state.ResellerClients=[]ResellerClient{}}
 	return s,nil
 }
 
@@ -72,9 +100,14 @@ func cloneState(in State) State {
 	out.Inbounds=append([]Inbound(nil),in.Inbounds...)
 	out.Clients=append([]Client(nil),in.Clients...)
 	out.Subscriptions=append([]Subscription(nil),in.Subscriptions...)
+	out.Resellers=append([]Reseller(nil),in.Resellers...)
+	for i:=range out.Resellers{out.Resellers[i].InboundIDs=append([]int(nil),in.Resellers[i].InboundIDs...)}
+	out.ResellerClients=append([]ResellerClient(nil),in.ResellerClients...)
 	if out.Nodes==nil{out.Nodes=[]Node{}}
 	if out.Inbounds==nil{out.Inbounds=[]Inbound{}}
 	if out.Clients==nil{out.Clients=[]Client{}}
 	if out.Subscriptions==nil{out.Subscriptions=[]Subscription{}}
+	if out.Resellers==nil{out.Resellers=[]Reseller{}}
+	if out.ResellerClients==nil{out.ResellerClients=[]ResellerClient{}}
 	return out
 }
