@@ -48,7 +48,7 @@ func New() http.Handler {
 	  host:=subscriptionRequestHost(r)
 	  if live,ok:=renderLiveSubscription(inbound,client,host);ok{content=base64.StdEncoding.EncodeToString([]byte(live))}else{
 	   native,renderErr:=renderNativeSubscription(ec,inbound,client,sub.InboundID,sub.Identity,host)
-	   if renderErr==nil{content=native.Content;contentType=native.ContentType;filename=native.Filename}
+	   if renderErr==nil{content=native.Content;contentType=native.ContentType;filename=native.Filename}else if isNativeSubscriptionProtocol(stringValue(inbound["protocol"])){http.Error(w,"native subscription export temporarily unavailable",http.StatusServiceUnavailable);return}
 	  }
 	 }
 	 if content==""{http.NotFound(w,r);return}
@@ -700,6 +700,7 @@ func renderNativeSubscription(ec *engine.Client,inbound,client map[string]any,in
  default:return nativeSubscriptionResult{},fmt.Errorf("native subscription export is not implemented for protocol %s",protocol)
  }
 }
+func isNativeSubscriptionProtocol(protocol string)bool{switch strings.ToLower(protocol){case "openvpn","wg-c","awg","wireguard","gre","ssh","mtproto","l2tp","pptp","openconnect","sstp","ikev2":return true};return false}
 func subscriptionRequestHost(r *http.Request)string{if host:=shopPublicURLHost();host!=""{return host};return r.Host}
 func humanBytes(value float64)string{if value<0||math.IsNaN(value)||math.IsInf(value,0){return "—"};units:=[]string{"B","KB","MB","GB","TB","PB"};i:=0;for value>=1024&&i<len(units)-1{value/=1024;i++};return strconv.FormatFloat(value,'f',1,64)+" "+units[i]}
 const subscriptionPageHTML=`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050817"><title>AMIN VPN Subscription</title><style>
