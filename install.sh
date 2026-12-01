@@ -2,6 +2,7 @@
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
+for command_name in curl python3; do command -v "$command_name" >/dev/null 2>&1 || { apt-get update -y && apt-get install -y "$command_name"; }; done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # A one-command public installer downloads the matching, self-contained release
 # bundle. Running from a source checkout with locally built binaries skips this.
@@ -200,8 +201,7 @@ for attempt in $(seq 1 30); do
   sleep 1
 done
 if [[ $HEALTH_OK -ne 1 ]]; then rollback_install "panel health or engine bridge verification failed"; fi
-trap - ERR
-
 systemctl --no-pager --full status amin-panel-engine.service
 systemctl --no-pager --full status amin-panel.service
+trap - ERR
 echo "AMIN PANEL installed independently with its bundled AminUI VPN engine. Reverse-proxy http://127.0.0.1:8090 with TLS before public exposure."
