@@ -50,25 +50,61 @@ if [[ ! -d "$ROOT/web" ]]; then echo "Missing web/ assets"; exit 1; fi
 id amin-panel >/dev/null 2>&1 || useradd --system --home-dir /var/lib/amin-panel --create-home --shell /usr/sbin/nologin amin-panel
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 BACKUP_DIR="/var/backups/amin-panel/$STAMP"
-HAD_BIN=0; HAD_WEB=0; HAD_UNIT=0; HAD_ENGINE=0; HAD_ENGINE_UNIT=0; WAS_ACTIVE=0; WAS_ENABLED=0; ENGINE_WAS_ACTIVE=0; ENGINE_WAS_ENABLED=0
+HAD_BIN=0; HAD_WEB=0; HAD_UNIT=0; HAD_ENGINE=0; HAD_ENGINE_UNIT=0; HAD_DATA=0; HAD_CONFIG=0; WAS_ACTIVE=0; WAS_ENABLED=0; ENGINE_WAS_ACTIVE=0; ENGINE_WAS_ENABLED=0
 [[ ! -e /opt/amin-panel/amin-panel ]] || HAD_BIN=1
 [[ ! -d /opt/amin-panel/web ]] || HAD_WEB=1
 [[ ! -e /etc/systemd/system/amin-panel.service ]] || HAD_UNIT=1
 [[ ! -e /opt/amin-panel/engine/amin-vpn-engine ]] || HAD_ENGINE=1
 [[ ! -e /etc/systemd/system/amin-panel-engine.service ]] || HAD_ENGINE_UNIT=1
+[[ ! -d /var/lib/amin-panel ]] || HAD_DATA=1
+[[ ! -d /etc/amin-panel ]] || HAD_CONFIG=1
 systemctl is-active --quiet amin-panel.service && WAS_ACTIVE=1 || true
 systemctl is-enabled --quiet amin-panel.service && WAS_ENABLED=1 || true
 systemctl is-active --quiet amin-panel-engine.service && ENGINE_WAS_ACTIVE=1 || true
 systemctl is-enabled --quiet amin-panel-engine.service && ENGINE_WAS_ENABLED=1 || true
-if [[ $HAD_BIN -eq 1 || $HAD_WEB -eq 1 || $HAD_UNIT -eq 1 || $HAD_ENGINE -eq 1 || $HAD_ENGINE_UNIT -eq 1 ]]; then
+if [[ $HAD_BIN -eq 1 || $HAD_WEB -eq 1 || $HAD_UNIT -eq 1 || $HAD_ENGINE -eq 1 || $HAD_ENGINE_UNIT -eq 1 || $HAD_DATA -eq 1 || $HAD_CONFIG -eq 1 ]]; then
   install -d -o root -g root -m 0700 "$BACKUP_DIR"
   [[ ! -e /opt/amin-panel/amin-panel ]] || cp -a /opt/amin-panel/amin-panel "$BACKUP_DIR/amin-panel"
   [[ ! -d /opt/amin-panel/web ]] || cp -a /opt/amin-panel/web "$BACKUP_DIR/web"
   [[ ! -e /etc/systemd/system/amin-panel.service ]] || cp -a /etc/systemd/system/amin-panel.service "$BACKUP_DIR/amin-panel.service"
   [[ ! -e /opt/amin-panel/engine/amin-vpn-engine ]] || { install -d "$BACKUP_DIR/engine"; cp -a /opt/amin-panel/engine/amin-vpn-engine "$BACKUP_DIR/engine/amin-vpn-engine"; }
   [[ ! -e /etc/systemd/system/amin-panel-engine.service ]] || cp -a /etc/systemd/system/amin-panel-engine.service "$BACKUP_DIR/amin-panel-engine.service"
-  echo "Previous installation backed up to: $BACKUP_DIR"
+  [[ $HAD_CONFIG -eq 0 ]] || cp -a /etc/amin-panel "$BACKUP_DIR/etc-amin-panel"
+  [[ $HAD_DATA -eq 0 ]] || tar -C /var/lib -czf "$BACKUP_DIR/var-lib-amin-panel.tar.gz" amin-panel
+  echo "Previous installation and persistent state backed up to: $BACKUP_DIR"
 fi
+
+rollback_install() {
+  local reason="${1:-unexpected installer failure}"
+  trap - ERR
+  echo "ERROR: ${reason}; restoring previous AMIN PANEL installation." >&2
+  systemctl stop amin-panel.service >/dev/null 2>&1 || true
+  systemctl stop amin-panel-engine.service >/dev/null 2>&1 || true
+  if [[ -d "$BACKUP_DIR" ]]; then
+    if [[ $HAD_BIN -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel" /opt/amin-panel/amin-panel; else rm -f /opt/amin-panel/amin-panel; fi
+    if [[ $HAD_WEB -eq 1 ]]; then rm -rf /opt/amin-panel/web; cp -a "$BACKUP_DIR/web" /opt/amin-panel/web; else rm -rf /opt/amin-panel/web; fi
+    if [[ $HAD_UNIT -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel.service" /etc/systemd/system/amin-panel.service; else rm -f /etc/systemd/system/amin-panel.service; fi
+    if [[ $HAD_ENGINE -eq 1 ]]; then cp -a "$BACKUP_DIR/engine/amin-vpn-engine" /opt/amin-panel/engine/amin-vpn-engine; else rm -f /opt/amin-panel/engine/amin-vpn-engine; fi
+    if [[ $HAD_ENGINE_UNIT -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel-engine.service" /etc/systemd/system/amin-panel-engine.service; else rm -f /etc/systemd/system/amin-panel-engine.service; fi
+    if [[ $HAD_DATA -eq 1 && -s "$BACKUP_DIR/var-lib-amin-panel.tar.gz" ]]; then rm -rf /var/lib/amin-panel; tar -C /var/lib -xzf "$BACKUP_DIR/var-lib-amin-panel.tar.gz"; else rm -rf /var/lib/amin-panel; fi
+    if [[ $HAD_CONFIG -eq 1 && -d "$BACKUP_DIR/etc-amin-panel" ]]; then rm -rf /etc/amin-panel; cp -a "$BACKUP_DIR/etc-amin-panel" /etc/amin-panel; else rm -rf /etc/amin-panel; fi
+  else
+    rm -f /opt/amin-panel/amin-panel /opt/amin-panel/engine/amin-vpn-engine /etc/systemd/system/amin-panel.service /etc/systemd/system/amin-panel-engine.service
+    rm -rf /opt/amin-panel/web
+    [[ $HAD_DATA -eq 1 ]] || rm -rf /var/lib/amin-panel
+    [[ $HAD_CONFIG -eq 1 ]] || rm -rf /etc/amin-panel
+  fi
+  systemctl daemon-reload
+  if [[ $HAD_ENGINE_UNIT -eq 1 && $ENGINE_WAS_ENABLED -eq 1 ]]; then systemctl enable amin-panel-engine.service >/dev/null 2>&1 || true; else systemctl disable amin-panel-engine.service >/dev/null 2>&1 || true; fi
+  if [[ $HAD_ENGINE_UNIT -eq 1 && $ENGINE_WAS_ACTIVE -eq 1 ]]; then systemctl start amin-panel-engine.service || true; fi
+  if [[ $HAD_UNIT -eq 1 && $WAS_ENABLED -eq 1 ]]; then systemctl enable amin-panel.service >/dev/null 2>&1 || true; else systemctl disable amin-panel.service >/dev/null 2>&1 || true; fi
+  if [[ $HAD_UNIT -eq 1 && $WAS_ACTIVE -eq 1 ]]; then systemctl start amin-panel.service || true; fi
+  echo "Rollback attempted. Previous files and state: $BACKUP_DIR" >&2
+  exit 1
+}
+trap 'rollback_install "command failed at line $LINENO"' ERR
+systemctl stop amin-panel.service >/dev/null 2>&1 || true
+systemctl stop amin-panel-engine.service >/dev/null 2>&1 || true
 
 install -d -o root -g root -m 0755 /opt/amin-panel
 install -d -o root -g root -m 0755 /opt/amin-panel/engine
@@ -153,27 +189,18 @@ else
 fi
 
 if [[ $START_OK -ne 1 ]] || ! systemctl is-active --quiet amin-panel.service || ! systemctl is-active --quiet amin-panel-engine.service; then
-  echo "New panel failed to start; restoring the previous installation." >&2
-  systemctl stop amin-panel.service >/dev/null 2>&1 || true
-  systemctl stop amin-panel-engine.service >/dev/null 2>&1 || true
-  if [[ -d "$BACKUP_DIR" ]]; then
-    if [[ $HAD_BIN -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel" /opt/amin-panel/amin-panel; else rm -f /opt/amin-panel/amin-panel; fi
-    if [[ $HAD_WEB -eq 1 ]]; then rm -rf /opt/amin-panel/web; cp -a "$BACKUP_DIR/web" /opt/amin-panel/web; else rm -rf /opt/amin-panel/web; fi
-    if [[ $HAD_UNIT -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel.service" /etc/systemd/system/amin-panel.service; else rm -f /etc/systemd/system/amin-panel.service; fi
-    if [[ $HAD_ENGINE -eq 1 ]]; then cp -a "$BACKUP_DIR/engine/amin-vpn-engine" /opt/amin-panel/engine/amin-vpn-engine; else rm -f /opt/amin-panel/engine/amin-vpn-engine; fi
-    if [[ $HAD_ENGINE_UNIT -eq 1 ]]; then cp -a "$BACKUP_DIR/amin-panel-engine.service" /etc/systemd/system/amin-panel-engine.service; else rm -f /etc/systemd/system/amin-panel-engine.service; fi
-  else
-    rm -f /opt/amin-panel/amin-panel /opt/amin-panel/engine/amin-vpn-engine /etc/systemd/system/amin-panel.service /etc/systemd/system/amin-panel-engine.service
-    rm -rf /opt/amin-panel/web
-  fi
-  systemctl daemon-reload
-  if [[ $HAD_ENGINE_UNIT -eq 1 && $ENGINE_WAS_ENABLED -eq 1 ]]; then systemctl enable amin-panel-engine.service >/dev/null 2>&1 || true; else systemctl disable amin-panel-engine.service >/dev/null 2>&1 || true; fi
-  if [[ $HAD_ENGINE_UNIT -eq 1 && $ENGINE_WAS_ACTIVE -eq 1 ]]; then systemctl start amin-panel-engine.service || true; fi
-  if [[ $HAD_UNIT -eq 1 && $WAS_ENABLED -eq 1 ]]; then systemctl enable amin-panel.service >/dev/null 2>&1 || true; else systemctl disable amin-panel.service >/dev/null 2>&1 || true; fi
-  if [[ $HAD_UNIT -eq 1 && $WAS_ACTIVE -eq 1 ]]; then systemctl start amin-panel.service || true; fi
-  echo "Rollback attempted. Previous files: $BACKUP_DIR" >&2
-  exit 1
+  rollback_install "new panel or engine service failed to start"
 fi
+
+HEALTH_OK=0
+for attempt in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:8090/api/v1/health 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if d.get("ok") is True else 1)' 2>/dev/null; then
+    if curl -fsS http://127.0.0.1:8090/api/v1/capabilities 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if d.get("engineConfigured") is True else 1)' 2>/dev/null; then HEALTH_OK=1; break; fi
+  fi
+  sleep 1
+done
+if [[ $HEALTH_OK -ne 1 ]]; then rollback_install "panel health or engine bridge verification failed"; fi
+trap - ERR
 
 systemctl --no-pager --full status amin-panel-engine.service
 systemctl --no-pager --full status amin-panel.service
