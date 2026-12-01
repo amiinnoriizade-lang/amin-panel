@@ -207,6 +207,7 @@ func New() http.Handler {
 	 writeJSON(w,http.StatusOK,response{"revoked":true})
 	})))
 	mux.HandleFunc("GET /api/v1/health",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,response{"ok":true,"service":"amin-panel","version":Version,"time":time.Now().UTC().Format(time.RFC3339)})})
+	mux.HandleFunc("GET /api/v1/health/engine",func(w http.ResponseWriter,r *http.Request){ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"ok":false,"engineConnected":false});return};if _,err=ec.ListInbounds();err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"ok":false,"engineConnected":false});return};writeJSON(w,http.StatusOK,response{"ok":true,"engineConnected":true})})
 	mux.HandleFunc("GET /api/v1/capabilities",func(w http.ResponseWriter,r *http.Request){
 		_,engineErr:=engine.FromEnv()
 		writeJSON(w,http.StatusOK,response{"apiVersion":"v1","product":"AMIN PANEL","runtime":"native-go","engineBridge":true,"engineConfigured":engineErr==nil,"protocols":[]any{},"message":"AminUI API bridge is implemented; no protocol is advertised as production-ready until tunnel-level acceptance tests pass."})
