@@ -74,7 +74,6 @@ func New() http.Handler {
 	 sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return}
 	 if r.Method==http.MethodPost{handleResellerCreateClient(w,r,db,sess);return}
 	 if r.Method!=http.MethodGet{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
-	 sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return}
 	 snapshot:=db.Snapshot();var profile *store.Reseller;for _,v:=range snapshot.Resellers{if v.ID==sess.resellerID{copy:=v;profile=&copy;break}}
 	 if profile==nil||!profile.Enable{writeJSON(w,http.StatusForbidden,response{"error":"reseller account is disabled"});return}
 	 ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};inbounds,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not list VPN clients"});return}
