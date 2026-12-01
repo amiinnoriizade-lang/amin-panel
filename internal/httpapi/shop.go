@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -46,7 +47,7 @@ func registerShopRoutes(mux *http.ServeMux, db *store.Store, auth *authManager) 
 		if json.NewDecoder(http.MaxBytesReader(w,r.Body,24<<10)).Decode(&in)!=nil||len(strings.TrimSpace(in.Name))<2||len(in.Name)>80||in.InboundID<=0||in.QuotaBytes<=0||in.DurationDays<=0||in.PriceMinor<0||len(in.Currency)<3||len(in.Currency)>8||in.DurationDays>36500||in.QuotaBytes>109951162777600||!shopProtocolSupported(in.Protocol){writeJSON(w,http.StatusBadRequest,response{"error":"invalid shop plan; only protocols with verified subscription link generation can be sold"});return}
 		ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not verify plan inbound"});return}
 		var inbound map[string]any;for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil&&int(numericValue(v["id"]))==in.InboundID{inbound=v;break}}
-		if inbound==nil||strings.ToLower(stringValue(inbound["protocol"]))!=canonicalShopProtocol(in.Protocol){writeJSON(w,http.StatusConflict,response{"error":"plan protocol does not match the selected inbound"});return}
+		if inbound==nil||strings.ToLower(stringValue(inbound["protocol"]))!=canonicalShopProtocol(in.Protocol){writeJSON(w,http.StatusConflict,response{"error":"plan protocol does not match the selected inbound"});return};if enabled,ok:=inbound["enable"].(bool);ok&&!enabled{writeJSON(w,http.StatusConflict,response{"error":"cannot sell a plan on a disabled inbound"});return}
 		in.ID=newID();in.Name=strings.TrimSpace(in.Name);in.Description=strings.TrimSpace(in.Description);in.Protocol=canonicalShopProtocol(in.Protocol);in.Currency=strings.ToUpper(strings.TrimSpace(in.Currency));in.Enabled=true;in.CreatedAt=time.Now().UTC()
 		if err:=db.Update(func(st *store.State)error{st.ShopPlans=append(st.ShopPlans,in);return nil});err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not save shop plan"});return};writeJSON(w,http.StatusCreated,in)
 	})))
@@ -66,8 +67,10 @@ func registerShopRoutes(mux *http.ServeMux, db *store.Store, auth *authManager) 
 func shopBotAuth(next http.Handler)http.Handler{
 	return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		expected:=os.Getenv("AMIN_TELEGRAM_SHOP_TOKEN");got:=r.Header.Get("X-AMIN-BOT-TOKEN")
-		if len(expected)<32{writeJSON(w,http.StatusServiceUnavailable,response{"error":"Telegram shop API token is not configured"}) ;return}
+		if len(expected)<32{writeJSON(w,http.StatusServiceUnavailable,response{"error":"Telegram shop API token is not configured"});return}
 		if len(got)!=len(expected)||subtle.ConstantTimeCompare([]byte(got),[]byte(expected))!=1{writeJSON(w,http.StatusUnauthorized,response{"error":"invalid bot API token"});return}
+		remote:=r.RemoteAddr;if host,_,err:=net.SplitHostPort(remote);err==nil{remote=host};ip:=net.ParseIP(remote)
+		if r.TLS==nil&&(ip==nil||(!ip.IsLoopback()&&!ip.IsPrivate())){writeJSON(w,http.StatusForbidden,response{"error":"Telegram shop API requires HTTPS or a private connection"});return}
 		next.ServeHTTP(w,r)
 	})
 }
@@ -106,7 +109,7 @@ func approveShopOrder(w http.ResponseWriter,r *http.Request,db *store.Store){
 	if order.ReceiptFileID==""||(order.Status!="awaiting_review"&&order.Status!="provisioning_failed"&&!(order.Status=="provisioning"&&time.Since(order.UpdatedAt)>5*time.Minute)){writeJSON(w,http.StatusConflict,response{"error":"order is not ready for approval or is already provisioning"});return}
 	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not list VPN inbounds"});return}
 	var inbound map[string]any;for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil&&int(numericValue(v["id"]))==order.InboundID{inbound=v;break}}
-	if inbound==nil||strings.ToLower(stringValue(inbound["protocol"]))!=strings.ToLower(order.Protocol){writeJSON(w,http.StatusConflict,response{"error":"plan inbound no longer exists or protocol changed"});return}
+	if inbound==nil||strings.ToLower(stringValue(inbound["protocol"]))!=strings.ToLower(order.Protocol){writeJSON(w,http.StatusConflict,response{"error":"plan inbound no longer exists or protocol changed"});return};if enabled,ok:=inbound["enable"].(bool);ok&&!enabled{writeJSON(w,http.StatusConflict,response{"error":"plan inbound is disabled"});return}
 	settingsJSON:=[]byte(order.ClientSettings)
 	if len(settingsJSON)==0{
 		settings,identity,e:=shopClientSettings(*order,inbound);if e!=nil{writeJSON(w,http.StatusBadRequest,response{"error":e.Error()});return};settingsJSON,e=json.Marshal(settings);if e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not encode client settings"});return}
