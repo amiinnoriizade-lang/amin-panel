@@ -33,19 +33,10 @@ func New() http.Handler {
 	 var sub *store.Subscription
 	 for _,candidate:=range db.Snapshot().Subscriptions{if candidate.Token==token{copy:=candidate;sub=&copy;break}}
 	 if sub==nil||sub.Content==""{http.NotFound(w,r);return}
-	 // Engine-linked subscriptions are capabilities to a live client, not permanent config snapshots.
 	 if sub.InboundID>0&&sub.Identity!=""{
 	  ec,err:=engine.FromEnv();if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
-	  rows,err:=ec.ListInbounds();if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
-	  live:=false
-	  for _,raw:=range rows{var inbound map[string]any;if json.Unmarshal(raw,&inbound)!=nil{continue};id,_:=inbound["id"].(float64);if int(id)!=sub.InboundID{continue}
-	   protocol,_:=inbound["protocol"].(string);settings:=map[string]any{}
-	   switch value:=inbound["settings"].(type){case string:_=json.Unmarshal([]byte(value),&settings);case map[string]any:settings=value}
-	   clients,_:=settings["clients"].([]any)
-	   for _,entry:=range clients{client,ok:=entry.(map[string]any);if !ok{continue};if clientIdentity(protocol,client)!=sub.Identity{continue};if enabled,exists:=client["enable"].(bool);exists&&!enabled{continue};live=true;break}
-	   break
-	  }
-	  if !live{http.NotFound(w,r);return}
+	  inbound,client,err:=findSubscriptionClient(ec,sub.InboundID,sub.Identity);if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
+	  if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){http.NotFound(w,r);return}
 	 }
 	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff")
 	 _,_=w.Write([]byte(sub.Content))
@@ -58,36 +49,23 @@ func New() http.Handler {
 	  var in struct{Name string `json:"name"`;Content string `json:"content"`;InboundID int `json:"inboundId"`;Identity string `json:"identity"`}
 	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&in)!=nil||strings.TrimSpace(in.Name)==""||len(in.Name)>100||len(strings.TrimSpace(in.Content))<8||len(in.Content)>48<<10||in.InboundID<=0||strings.TrimSpace(in.Identity)==""||strings.Contains(in.Identity,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"subscription must reference a valid engine client"});return}
 	  ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return}
-	  rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not verify live VPN client"});return}
-	  live:=false
-	  for _,rawInbound:=range rows{var inbound map[string]any;if json.Unmarshal(rawInbound,&inbound)!=nil{continue};id,_:=inbound["id"].(float64);if int(id)!=in.InboundID{continue};protocol,_:=inbound["protocol"].(string);settings:=map[string]any{};switch value:=inbound["settings"].(type){case string:_=json.Unmarshal([]byte(value),&settings);case map[string]any:settings=value};clients,_:=settings["clients"].([]any);for _,entry:=range clients{client,ok:=entry.(map[string]any);if !ok{continue};if clientIdentity(protocol,client)==in.Identity{enabled,exists:=client["enable"].(bool);live=!exists||enabled;break}};break}
-	  if !live{writeJSON(w,http.StatusConflict,response{"error":"VPN client does not exist or is disabled"});return}
+	  inbound,client,err:=findSubscriptionClient(ec,in.InboundID,in.Identity);if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not verify live VPN client"});return}
+	  if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){writeJSON(w,http.StatusConflict,response{"error":"VPN client does not exist, is disabled, or has expired"});return}
 	  raw:=make([]byte,24);if _,err:=rand.Read(raw);err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not create subscription token"});return}
 	  sub:=store.Subscription{Token:hex.EncodeToString(raw),Name:strings.TrimSpace(in.Name),Content:strings.TrimSpace(in.Content),InboundID:in.InboundID,Identity:in.Identity,CreatedAt:time.Now().UTC()}
 	  if err:=db.Update(func(s *store.State)error{s.Subscriptions=append(s.Subscriptions,sub);return nil});err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not save subscription"});return}
-	  writeJSON(w,http.StatusCreated,response{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})
+	  writeJSON(w,http.StatusCreated,response{"token":sub.Token,"name":sub.Name,"inboundId":sub.InboundID,"createdAt":sub.CreatedAt})
 	 default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
 	 }
 	})))
 	mux.Handle("/api/v1/subscriptions/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-	 token:=strings.TrimPrefix(r.URL.Path,"/api/v1/subscriptions/");if r.Method!=http.MethodDelete||len(token)!=48{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
-	 found:=false;err:=db.Update(func(s *store.State)error{for i,sub:=range s.Subscriptions{if sub.Token==token{s.Subscriptions=append(s.Subscriptions[:i],s.Subscriptions[i+1:]...);found=true;break}};return nil})
-	 if err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not revoke subscription"});return};if !found{http.NotFound(w,r);return};writeJSON(w,http.StatusOK,response{"ok":true})
-	})))
-	mux.HandleFunc("GET /api/v1/health",func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,response{"ok":true,"service":"amin-panel","version":Version,"time":time.Now().UTC().Format(time.RFC3339)})})
-	mux.HandleFunc("GET /api/v1/capabilities",func(w http.ResponseWriter,r *http.Request){
-		_,engineErr:=engine.FromEnv()
-		writeJSON(w,http.StatusOK,response{"apiVersion":"v1","product":"AMIN PANEL","runtime":"native-go","engineBridge":true,"engineConfigured":engineErr==nil,"protocols":[]any{},"message":"AminUI API bridge is implemented; no protocol is advertised as production-ready until tunnel-level acceptance tests pass."})
-	})
-	mux.HandleFunc("GET /api/v1/auth/status",auth.status)
-	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
-	mux.HandleFunc("POST /api/v1/auth/login",auth.login)
-	mux.HandleFunc("POST /api/v1/auth/logout",auth.logout)
-	mux.Handle("/api/v1/engine/openvpn-certificates",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
-		ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
-		out,err:=ec.GenerateOpenVPNCertificates();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":err.Error()});return}
-		w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
+	 token:=strings.TrimPrefix(r.URL.Path,"/api/v1/subscriptions/")
+	 if token==""||strings.Contains(token,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"invalid subscription token"});return}
+	 if r.Method!=http.MethodDelete{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	 removed:=false
+	 if err:=db.Update(func(s *store.State)error{next:=make([]store.Subscription,0,len(s.Subscriptions));for _,sub:=range s.Subscriptions{if sub.Token==token{removed=true;continue};next=append(next,sub)};s.Subscriptions=next;return nil});err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not revoke subscription"});return}
+	 if !removed{writeJSON(w,http.StatusNotFound,response{"error":"subscription not found"});return}
+	 writeJSON(w,http.StatusOK,response{"revoked":true})
 	})))
 	mux.Handle("/api/v1/engine/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"real VPN engine is not configured"});return}
@@ -314,3 +292,28 @@ func validProtocol(p string)bool{switch p{case "pptp","l2tp","l2tp-raw","l2tp-ip
 func newID()string{b:=make([]byte,16);if _,e:=rand.Read(b);e!=nil{return strconv.FormatInt(time.Now().UnixNano(),36)};return hex.EncodeToString(b)}
 func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(v)}
 func securityHeaders(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: https://images.unsplash.com https://upload.wikimedia.org; connect-src 'self'; frame-ancestors 'none'");next.ServeHTTP(w,r)})}
+
+func findSubscriptionClient(ec *engine.Client,inboundID int,identity string)(map[string]any,map[string]any,error){
+	rows,err:=ec.ListInbounds();if err!=nil{return nil,nil,err}
+	for _,raw:=range rows{
+		var inbound map[string]any
+		if json.Unmarshal(raw,&inbound)!=nil{continue}
+		id,_:=inbound["id"].(float64);if int(id)!=inboundID{continue}
+		settings:=map[string]any{}
+		switch value:=inbound["settings"].(type){case string:_=json.Unmarshal([]byte(value),&settings);case map[string]any:settings=value}
+		clients,_:=settings["clients"].([]any)
+		for _,entry:=range clients{client,ok:=entry.(map[string]any);if !ok{continue};if clientIdentity(stringValue(inbound["protocol"]),client)==identity{return inbound,client,nil}}
+		return inbound,nil,nil
+	}
+	return nil,nil,nil
+}
+func stringValue(v any)string{s,_:=v.(string);return s}
+func numericValue(v any)float64{switch n:=v.(type){case float64:return n;case int:return float64(n);case int64:return float64(n);case json.Number:f,_:=n.Float64();return f;case string:f,_:=strconv.ParseFloat(strings.TrimSpace(n),64);return f};return 0}
+func subscriptionClientActive(inbound,client map[string]any,now time.Time)bool{
+	if enabled,ok:=inbound["enable"].(bool);ok&&!enabled{return false}
+	if enabled,ok:=client["enable"].(bool);ok&&!enabled{return false}
+	// 3x-ui-compatible expiryTime is a Unix timestamp in milliseconds; zero means unlimited.
+	expiry:=numericValue(client["expiryTime"])
+	if expiry>0&&expiry<=float64(now.UnixMilli()){return false}
+	return true
+}
