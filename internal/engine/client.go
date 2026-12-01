@@ -59,7 +59,7 @@ func (c *Client) requestWithHeaders(method,path string,form url.Values,headers h
 	do:=func()(envelope,int,error){
 		var body io.Reader;if form!=nil{body=strings.NewReader(form.Encode())}
 		req,err:=http.NewRequest(method,c.endpoint(path),body);if err!=nil{return envelope{},0,err}
-		req.Header.Set("X-Requested-With","XMLHttpRequest");if form!=nil{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
+		req.Header.Set("X-Requested-With","XMLHttpRequest");if form!=nil{req.Header.Set("Content-Type","application/x-www-form-urlencoded")};if host:=headers.Get("X-Forwarded-Host");host!=""{req.Host=host}
 		for key,values:=range headers{for _,value:=range values{req.Header.Add(key,value)}}
 		resp,err:=c.http.Do(req);if err!=nil{return envelope{},0,err};defer resp.Body.Close()
 		var out envelope;if resp.StatusCode==http.StatusUnauthorized||resp.StatusCode==http.StatusNotFound{return out,resp.StatusCode,nil}
@@ -71,7 +71,7 @@ func (c *Client) requestWithHeaders(method,path string,form url.Values,headers h
 }
 func (c *Client) requestRaw(method,path string,headers http.Header)([]byte,error){
 	c.mu.Lock();defer c.mu.Unlock()
-	do:=func()([]byte,int,error){req,err:=http.NewRequest(method,c.endpoint(path),nil);if err!=nil{return nil,0,err};req.Header.Set("X-Requested-With","XMLHttpRequest");for key,values:=range headers{for _,value:=range values{req.Header.Add(key,value)}};resp,err:=c.http.Do(req);if err!=nil{return nil,0,err};defer resp.Body.Close();body,err:=io.ReadAll(io.LimitReader(resp.Body,8<<20));return body,resp.StatusCode,err}
+	do:=func()([]byte,int,error){req,err:=http.NewRequest(method,c.endpoint(path),nil);if err!=nil{return nil,0,err};req.Header.Set("X-Requested-With","XMLHttpRequest");if host:=headers.Get("X-Forwarded-Host");host!=""{req.Host=host};for key,values:=range headers{for _,value:=range values{req.Header.Add(key,value)}};resp,err:=c.http.Do(req);if err!=nil{return nil,0,err};defer resp.Body.Close();body,err:=io.ReadAll(io.LimitReader(resp.Body,8<<20));return body,resp.StatusCode,err}
 	body,status,err:=do();if err!=nil{return nil,fmt.Errorf("engine raw API response: %w",err)}
 	if status==http.StatusUnauthorized||status==http.StatusNotFound{if err=c.loginLocked();err!=nil{return nil,err};body,status,err=do();if err!=nil{return nil,err}}
 	if status<200||status>=300{return nil,fmt.Errorf("engine raw API HTTP %d: %s",status,string(body))};return body,nil
