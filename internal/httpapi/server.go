@@ -602,7 +602,7 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 	oldQuota,err:=quotaBytes(client["totalGB"]);if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"live client quota is invalid"});return}
 	switch r.Method{
 	case http.MethodDelete:
-		out,err:=ec.DeleteClient(inboundID,identity);if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected deletion: "+err.Error()});return}
+		out,err:=ec.DeleteClient(inboundID,identity);if err!=nil{_,stillExists,checkErr:=findSubscriptionClient(ec,inboundID,identity);if checkErr!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"client deletion outcome is uncertain; reseller balance was retained for reconciliation"});return};if stillExists!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected deletion: "+err.Error()});return};out,_=json.Marshal(map[string]any{"success":true,"reconciled":true})}
 		var refunded int64
 		err=db.Update(func(st *store.State)error{
 			var currentProfile *store.Reseller;for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{currentProfile=&st.Resellers[i];break}}
