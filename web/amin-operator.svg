@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 620" role="img" aria-labelledby="title desc">
+<title id="title">AMIN cyber operator</title><desc id="desc">Stylized anime-inspired male cyber operator with reflective sunglasses and neon electric jacket.</desc>
+<defs>
+ <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07142d"/><stop offset=".42" stop-color="#123b67"/><stop offset=".72" stop-color="#321c5c"/><stop offset="1" stop-color="#080d20"/></linearGradient>
+ <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8c5a5"/><stop offset=".55" stop-color="#d88f7d"/><stop offset="1" stop-color="#874f61"/></linearGradient>
+ <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102c50"/><stop offset=".5" stop-color="#080e22"/><stop offset="1" stop-color="#26113f"/></linearGradient>
+ <linearGradient id="edge"><stop stop-color="#26eaff"/><stop offset=".5" stop-color="#766cff"/><stop offset="1" stop-color="#ff4db8"/></linearGradient>
+ <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#08152d"/><stop offset=".4" stop-color="#176a9b"/><stop offset=".65" stop-color="#071326"/><stop offset="1" stop-color="#9b4fba"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<ellipse cx="268" cy="585" rx="200" ry="22" fill="#13dfff" opacity=".16"/>
+<path d="M48 620Q62 478 122 421Q168 378 218 366L322 366Q384 388 422 447Q464 505 476 620Z" fill="url(#coat)" stroke="url(#edge)" stroke-width="4"/>
+<path d="M135 420L211 472 264 420 323 472 390 414" fill="#101d37" stroke="#1bdff6" stroke-width="3"/>
+<path d="M210 371L211 430 264 472 319 429 318 366" fill="url(#skin)"/>
+<path d="M206 435L264 481 323 435 372 620 156 620Z" fill="#0b152d" stroke="#795dff" stroke-width="3"/>
+<path d="M264 482V610M211 490L180 602M319 490L351 602" stroke="url(#edge)" stroke-width="4" opacity=".8"/>
+<path d="M135 451L82 506 116 620M392 447L450 506 420 620" fill="none" stroke="#27e5ff" stroke-width="8" opacity=".65"/>
+<path d="M170 112Q180 42 277 42Q382 45 390 145L369 278Q344 360 270 372Q196 355 167 281Z" fill="url(#skin)" stroke="#d58e9b" stroke-width="2"/>
+<path d="M159 192Q129 91 206 42Q254 8 324 29Q397 52 405 139L390 193 366 142 336 110 299 133 260 107 225 145 190 176 179 226Z" fill="url(#hair)" stroke="url(#edge)" stroke-width="4"/>
+<path d="M178 130Q195 56 270 48Q336 42 381 105L354 97 322 77 284 105 249 83 216 122Z" fill="#081329" stroke="#26ddfa" stroke-width="3"/>
+<path d="M175 199Q214 169 256 187L264 227Q229 244 183 228Z" fill="url(#lens)" stroke="#25eaff" stroke-width="5"/>
+<path d="M278 187Q331 163 377 198L366 232Q323 246 278 226Z" fill="url(#lens)" stroke="#b16aff" stroke-width="5"/>
+<path d="M255 207Q266 197 280 207" fill="none" stroke="#e9b18f" stroke-width="7"/>
+<path d="M188 202L245 191M291 193L357 199" stroke="#a9f7ff" stroke-width="4" opacity=".8"/>
+<path d="M218 257Q239 269 255 258M292 258Q310 267 330 253" fill="none" stroke="#8c5361" stroke-width="4" stroke-linecap="round"/>
+<path d="M264 227L253 280 272 286" fill="none" stroke="#a65e67" stroke-width="4" stroke-linecap="round"/>
+<path d="M226 319Q270 342 315 316" fill="none" stroke="#793f59" stroke-width="5" stroke-linecap="round"/>
+<path d="M166 204L128 243 145 309 181 291M384 204L418 245 397 310 361 290" fill="#0b1730" stroke="url(#edge)" stroke-width="5"/>
+<path d="M119 255L86 291 115 358 157 334M426 255L458 291 429 358 388 334" fill="#122849" stroke="#29eaff" stroke-width="4"/>
+<path d="M88 508L155 447 208 493 264 551 322 493 375 447 447 508" fill="none" stroke="url(#edge)" stroke-width="5"/>
+<path d="M104 527L162 482 211 525 264 578 318 525 369 482 432 527" fill="none" stroke="#27e8ff" stroke-width="2" opacity=".8"/>
+<path d="M205 469L264 511 323 469" fill="none" stroke="#ff55bd" stroke-width="5"/>
+<circle cx="264" cy="550" r="14" fill="#071225" stroke="#2ceaff" stroke-width="4" filter="url(#glow)"/>
+<path d="M85 183L48 183 28 153M429 153L465 153 486 120M45 373L81 373M439 373L475 373" fill="none" stroke="url(#edge)" stroke-width="4"/>
+<circle cx="48" cy="183" r="6" fill="#28eaff"/><circle cx="465" cy="153" r="6" fill="#ff55bd"/>
+<path d="M178 166L195 132 223 116M338 112L369 132 383 166" fill="none" stroke="#25eaff" stroke-width="3" opacity=".75"/>
+</svg>
