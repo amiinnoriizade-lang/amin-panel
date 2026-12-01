@@ -38,19 +38,22 @@ func New() http.Handler {
 	// Public subscription endpoint: tokens are high-entropy capabilities and only expose one client's config.
 	mux.HandleFunc("GET /sub/{token}",func(w http.ResponseWriter,r *http.Request){
 	 token:=r.PathValue("token");if len(token)!=48{http.NotFound(w,r);return}
-	 var sub *store.Subscription
-	 for _,candidate:=range db.Snapshot().Subscriptions{if candidate.Token==token{copy:=candidate;sub=&copy;break}}
+	 var sub *store.Subscription;for _,candidate:=range db.Snapshot().Subscriptions{if candidate.Token==token{copy:=candidate;sub=&copy;break}}
 	 if sub==nil||sub.Content==""{http.NotFound(w,r);return}
-	 var liveInbound,liveClient map[string]any
+	 content:=sub.Content;contentType:="text/plain; charset=utf-8";filename:=""
 	 if sub.InboundID>0&&sub.Identity!=""{
 	  ec,err:=engine.FromEnv();if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
 	  inbound,client,err:=findSubscriptionClient(ec,sub.InboundID,sub.Identity);if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
 	  if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){http.NotFound(w,r);return}
-	  liveInbound,liveClient=inbound,client
+	  host:=subscriptionRequestHost(r)
+	  if live,ok:=renderLiveSubscription(inbound,client,host);ok{content=base64.StdEncoding.EncodeToString([]byte(live))}else{
+	   native,renderErr:=renderNativeSubscription(ec,inbound,client,sub.InboundID,sub.Identity,host)
+	   if renderErr==nil{content=native.Content;contentType=native.ContentType;filename=native.Filename}
+	  }
 	 }
-	 content:=sub.Content
-	 if liveInbound!=nil&&liveClient!=nil{if live,ok:=renderLiveSubscription(liveInbound,liveClient,subscriptionRequestHost(r));ok{content=base64.StdEncoding.EncodeToString([]byte(live))}}
-	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff")
+	 if content==""{http.NotFound(w,r);return}
+	 w.Header().Set("Content-Type",contentType);w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer")
+	 if filename!=""{w.Header().Set("Content-Disposition",fmt.Sprintf("attachment; filename=%q",filename))}
 	 _,_=w.Write([]byte(content))
 	})
 	mux.HandleFunc("GET /subscription/{token}",func(w http.ResponseWriter,r *http.Request){
