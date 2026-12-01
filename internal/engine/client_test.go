@@ -276,3 +276,16 @@ func TestProtocolCertificateGeneratorsUseAminUIEndpoints(t *testing.T) {
  for _,call:=range calls{if _,err:=call();err!=nil{t.Fatal(err)}}
  for path,seen:=range paths{if !seen{t.Errorf("certificate endpoint was not called: %s",path)}}
 }
+
+func TestAddInboundSupportsAminUINativeAndXrayProtocols(t *testing.T) {
+ type observed struct{protocol string;settings map[string]any}
+ got:=make([]observed,0,22)
+ server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","application/json");if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte("{\"success\":true}"));return};if r.URL.Path!="/panel/panel/api/inbounds/add"{http.NotFound(w,r);return};if err:=r.ParseForm();err!=nil{t.Error(err)};var settings map[string]any;if err:=json.Unmarshal([]byte(r.Form.Get("settings")),&settings);err!=nil{t.Error(err)};got=append(got,observed{r.Form.Get("protocol"),settings});_,_=w.Write([]byte("{\"success\":true,\"obj\":null}"))}))
+ defer server.Close();t.Setenv("AMIN_ENGINE_BASE_URL",server.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+ client,err:=FromEnv();if err!=nil{t.Fatal(err)}
+ protocols:=[]struct{input,expected string}{{"pptp","pptp"},{"l2tp","l2tp"},{"l2tp-raw","l2tp"},{"openvpn","openvpn"},{"openconnect","openconnect"},{"sstp","sstp"},{"ikev2","ikev2"},{"wg-c","wg-c"},{"amneziawg","awg"},{"gre","gre"},{"mtproto","mtproto"},{"ssh","ssh"},{"wireguard","wireguard"},{"vless","vless"},{"vmess","vmess"},{"trojan","trojan"},{"shadowsocks","shadowsocks"},{"anytls","anytls"},{"tuic","tuic"},{"naive","naive"},{"hysteria","hysteria"},{"hysteria2","hysteria"}}
+ for _,p:=range protocols{settings:=json.RawMessage(`{}`);if p.input=="l2tp-raw"{settings=json.RawMessage(`{"ipsecEnable":false}`)};if p.input=="hysteria2"{settings=json.RawMessage(`{"version":2}`)};if _,err:=client.AddInbound(InboundInput{Protocol:p.input,Name:"test-"+p.input,Port:443,Settings:settings});err!=nil{t.Fatalf("%s: %v",p.input,err)}}
+ if len(got)!=len(protocols){t.Fatalf("received %d creates, want %d",len(got),len(protocols))}
+ for i,p:=range protocols{if got[i].protocol!=p.expected{t.Errorf("%s mapped to %s, want %s",p.input,got[i].protocol,p.expected)}}
+ for i,p:=range protocols{if p.input=="wireguard"{secret,ok:=got[i].settings["secretKey"].(string);if !ok||secret==""{t.Fatal("WireGuard server private key was not generated")};pub,ok:=got[i].settings["pubKey"].(string);if !ok||pub==""{t.Fatal("WireGuard server public key was not generated")}};if p.input=="l2tp-raw"&&got[i].settings["allowRaw"]!=true{t.Fatal("L2TP RAW flag was not set")};if p.input=="hysteria2"&&got[i].settings["version"]!=float64(2){t.Fatal("Hysteria 2 version was not preserved")}}
+}
