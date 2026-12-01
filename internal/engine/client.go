@@ -77,6 +77,9 @@ func (c *Client) request(method,path string,form url.Values)(json.RawMessage,err
 func (c *Client) GenerateOpenVPNCertificates() (json.RawMessage,error) {
 	return c.request(http.MethodPost,"/panel/api/inbounds/generate-openvpn-certs",url.Values{})
 }
+func (c *Client) GenerateOpenConnectCertificate()(json.RawMessage,error){return c.request(http.MethodPost,"/panel/api/inbounds/generate-ocserv-cert",url.Values{})}
+func (c *Client) GenerateSSTPCertificate()(json.RawMessage,error){return c.request(http.MethodPost,"/panel/api/inbounds/generate-sstp-cert",url.Values{})}
+func (c *Client) GenerateIKEv2Certificate()(json.RawMessage,error){return c.request(http.MethodPost,"/panel/api/inbounds/generate-ikev2-cert",url.Values{})}
 
 func (c *Client) ListInbounds()([]json.RawMessage,error){
 	raw,err:=c.request(http.MethodGet,"/panel/api/inbounds/list",nil);if err!=nil{return nil,err}
