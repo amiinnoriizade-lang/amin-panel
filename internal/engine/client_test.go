@@ -266,3 +266,13 @@ func TestEnsureWireGuardSettingsMintsValidX25519Keypair(t *testing.T) {
  if !strings.EqualFold(base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()),settings["pubKey"].(string)){t.Fatal("public key does not match private key")}
  if settings["clientNetwork"]!="10.10.0.0/24"||settings["mtu"]!=float64(1420){t.Fatalf("missing WireGuard defaults: %#v",settings)}
 }
+
+func TestProtocolCertificateGeneratorsUseAminUIEndpoints(t *testing.T) {
+ paths:=map[string]bool{"/panel/panel/api/inbounds/generate-openvpn-certs":false,"/panel/panel/api/inbounds/generate-ocserv-cert":false,"/panel/panel/api/inbounds/generate-sstp-cert":false,"/panel/panel/api/inbounds/generate-ikev2-cert":false}
+ s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){if r.URL.Path=="/panel/login"{http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte("{\"success\":true}"));return};if _,ok:=paths[r.URL.Path];ok{if r.Method!=http.MethodPost{t.Errorf("%s method=%s",r.URL.Path,r.Method)};paths[r.URL.Path]=true;_,_=w.Write([]byte("{\"success\":true,\"obj\":{\"certificate\":\"cert\",\"key\":\"key\"}}"));return};http.NotFound(w,r)}))
+ defer s.Close();t.Setenv("AMIN_ENGINE_BASE_URL",s.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","secret")
+ c,err:=FromEnv();if err!=nil{t.Fatal(err)}
+ calls:=[]func()(json.RawMessage,error){c.GenerateOpenVPNCertificates,c.GenerateOpenConnectCertificate,c.GenerateSSTPCertificate,c.GenerateIKEv2Certificate}
+ for _,call:=range calls{if _,err:=call();err!=nil{t.Fatal(err)}}
+ for path,seen:=range paths{if !seen{t.Errorf("certificate endpoint was not called: %s",path)}}
+}
