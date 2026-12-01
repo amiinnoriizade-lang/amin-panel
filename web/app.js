@@ -721,7 +721,7 @@ async function renderSubscriptions(){
 }
 function renderProtocols(){
  const root=$("protocol-grid");root.replaceChildren();
- const xray=new Set(["vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria2"]);
+ const xray=new Set(["vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria","hysteria2","naive","wireguard"]);
  const integrated=new Set(["l2tp","l2tp-raw","openvpn","openconnect","pptp","sstp","ikev2","wg-c","amneziawg","gre","mtproto","ssh"]);
  const groups=[
   {title:"Xray Core · پروتکل‌های مبتنی بر هسته",note:"این پروتکل‌ها از مسیر API موتور Xray ساخته و مدیریت می‌شوند. اتصال واقعی هر ترکیب انتقال و امنیت باید روی سرور آزموده شود.",items:protocolList.filter(([id])=>xray.has(id)),state:"API موتور متصل · آزمون اتصال نهایی لازم"},
@@ -740,7 +740,11 @@ function renderProtocols(){
    const label=document.createElement("b");label.textContent=name;
    const state=document.createElement("small");state.className="protocol-state";state.textContent=group.state;
    const code=document.createElement("code");code.textContent=id.toUpperCase();
-   card.append(icon,label,state,code);grid.append(card)
+   const activeCount=inbounds.filter(v=>String(v.protocol||"").toLowerCase()===id||(id==="hysteria2"&&String(v.protocol||"").toLowerCase()==="hysteria")).length;
+   const count=document.createElement("small");count.className="protocol-count";count.textContent=activeCount+" اینباند ثبت‌شده";
+   card.append(icon,label,state,code,count);
+   if(xray.has(id)||integrated.has(id)){const create=document.createElement("button");create.type="button";create.className="secondary";create.textContent="＋ ایجاد اینباند";create.onclick=()=>{openForm("inbounds");const form=$("data-form"),select=form&&form.elements.protocol;if(select){select.value=id;select.dispatchEvent(new Event("change"))}};card.append(create)}
+   grid.append(card)
   });
   section.append(grid);root.append(section)
  })
