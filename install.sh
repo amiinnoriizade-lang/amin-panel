@@ -76,6 +76,20 @@ install -d -o root -g root -m 0750 /var/lib/amin-panel/engine
 install -d -o root -g root -m 0750 /var/lib/amin-panel/engine/bin
 install -d -o root -g root -m 0750 /var/log/amin-panel/engine
 install -d -o root -g amin-panel -m 0750 /etc/amin-panel
+if [[ ! -e /etc/amin-panel/shop.env ]]; then
+  SHOP_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  umask 077
+  cat > /etc/amin-panel/shop.env <<EOF
+AMIN_TELEGRAM_SHOP_TOKEN=${SHOP_TOKEN}
+AMIN_PANEL_PUBLIC_URL=
+EOF
+  chown root:amin-panel /etc/amin-panel/shop.env
+  chmod 0640 /etc/amin-panel/shop.env
+  echo "Telegram shop API token (save this for the sales bot): ${SHOP_TOKEN}"
+else
+  chown root:amin-panel /etc/amin-panel/shop.env
+  chmod 0640 /etc/amin-panel/shop.env
+fi
 if [[ ! -e /etc/amin-panel/engine.env ]]; then
   install -o root -g amin-panel -m 0640 /dev/null /etc/amin-panel/engine.env
 else
