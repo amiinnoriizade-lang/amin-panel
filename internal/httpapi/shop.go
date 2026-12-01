@@ -115,9 +115,13 @@ func approveShopOrder(w http.ResponseWriter,r *http.Request,db *store.Store){
 	settingsJSON:=[]byte(order.ClientSettings)
 	if len(settingsJSON)==0{
 		settings,identity,e:=shopClientSettings(*order,inbound);if e!=nil{writeJSON(w,http.StatusBadRequest,response{"error":e.Error()});return};settingsJSON,e=json.Marshal(settings);if e!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not encode client settings"});return}
-		err=db.Update(func(st *store.State)error{for i:=range st.ShopOrders{o:=&st.ShopOrders[i];if o.ID!=id{continue};if o.Status!="awaiting_review"&&o.Status!="provisioning_failed"&&o.Status!="provisioning"{return errors.New("order state changed")};o.ClientSettings=string(settingsJSON);o.ClientIdentity=identity;o.Status="provisioning";o.Error="";o.UpdatedAt=time.Now().UTC();*order=*o;return nil};return os.ErrNotExist});if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"could not reserve order for provisioning: "+err.Error()});return}
+		reserved:=false
+		err=db.Update(func(st *store.State)error{for i:=range st.ShopOrders{o:=&st.ShopOrders[i];if o.ID!=id{continue};if (o.Status!="awaiting_review"&&o.Status!="provisioning_failed")||o.ClientSettings!=""{return errors.New("order is already reserved or its state changed")};o.ClientSettings=string(settingsJSON);o.ClientIdentity=identity;o.Status="provisioning";o.Error="";o.UpdatedAt=time.Now().UTC();*order=*o;reserved=true;return nil};return os.ErrNotExist})
+		if err!=nil||!reserved{writeJSON(w,http.StatusConflict,response{"error":"could not reserve order for provisioning; another request may already own it"});return}
 	}else{
-		_ = db.Update(func(st *store.State)error{for i:=range st.ShopOrders{if st.ShopOrders[i].ID==id{st.ShopOrders[i].Status="provisioning";st.ShopOrders[i].Error="";st.ShopOrders[i].UpdatedAt=time.Now().UTC();*order=st.ShopOrders[i];return nil}};return os.ErrNotExist})
+		claimed:=false
+		err=db.Update(func(st *store.State)error{for i:=range st.ShopOrders{o:=&st.ShopOrders[i];if o.ID!=id{continue};if o.Status!="provisioning_failed"&&!(o.Status=="provisioning"&&time.Since(o.UpdatedAt)>5*time.Minute){return errors.New("order is already being provisioned or its state changed")};o.Status="provisioning";o.Error="";o.UpdatedAt=time.Now().UTC();*order=*o;claimed=true;return nil};return os.ErrNotExist})
+		if err!=nil||!claimed{writeJSON(w,http.StatusConflict,response{"error":"order is already being provisioned; retry after its state is reconciled"});return}
 	}
 	inLive,client,err:=findSubscriptionClient(ec,order.InboundID,order.ClientIdentity)
 	if err!=nil{failShopOrder(db,id,err);writeJSON(w,http.StatusBadGateway,response{"error":"could not check existing VPN client: "+err.Error()});return}
@@ -135,4 +139,4 @@ func approveShopOrder(w http.ResponseWriter,r *http.Request,db *store.Store){
 	writeJSON(w,http.StatusOK,map[string]any{"status":"delivered","orderId":id,"subscriptionUrl":shopPublicURL()+"/sub/"+order.SubscriptionToken,"subscriptionPageUrl":shopPublicURL()+"/subscription/"+order.SubscriptionToken,"subscriptionToken":order.SubscriptionToken})
 }
 func shopPublicURLHost()string{u,_:=url.Parse(shopPublicURL());if u==nil{return ""};return u.Host}
-func failShopOrder(db *store.Store,id string,cause error){_ = db.Update(func(st *store.State)error{for i:=range st.ShopOrders{if st.ShopOrders[i].ID==id{st.ShopOrders[i].Status="provisioning_failed";st.ShopOrders[i].Error=cause.Error();st.ShopOrders[i].UpdatedAt=time.Now().UTC();return nil}};return os.ErrNotExist})}
+func failShopOrder(db *store.Store,id string,cause error){_ = db.Update(func(st *store.State)error{for i:=range st.ShopOrders{if st.ShopOrders[i].ID==id{if st.ShopOrders[i].Status!="provisioning"{return nil};st.ShopOrders[i].Status="provisioning_failed";st.ShopOrders[i].Error=cause.Error();st.ShopOrders[i].UpdatedAt=time.Now().UTC();return nil}};return os.ErrNotExist})}
