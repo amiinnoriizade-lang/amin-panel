@@ -27,7 +27,7 @@ function formatRate(value){
  while(n>=1024&&i<units.length-1){n/=1024;i++}
  return n.toFixed(i===0?0:1)+" "+units[i];
 }
-function fmtBytes(n){if(!Number.isFinite(Number(n)))return "—";let v=Number(n),u=["B","KB","GB","TB"];let i=0;while(v>=1024&&i<u.length-1){v/=1024;i++}return (i===0?v.toFixed(0):v.toFixed(1))+" "+u[i]}
+function fmtBytes(n){if(!Number.isFinite(Number(n)))return "—";let v=Number(n),u=["B","KB","MB","GB","TB"];let i=0;while(v>=1024&&i<u.length-1){v/=1024;i++}return (i===0?v.toFixed(0):v.toFixed(1))+" "+u[i]}
 function renderNetworkChart(rx,tx){
  const svg=document.querySelector(".traffic-placeholder svg");
  if(!svg)return;
@@ -588,7 +588,8 @@ async function renderSubscriptions(){
   const meta=document.createElement("div");meta.className="subscription-meta";
   const name=document.createElement("h3");name.textContent=sub.name||"اشتراک بدون نام";
   const date=document.createElement("small");date.textContent="ایجاد شده · "+(sub.createdAt?new Date(sub.createdAt).toLocaleString("fa-IR"):"—");
-  meta.append(name,date);const status=document.createElement("span");status.className="subscription-status";const statusLabels={active:"فعال",expired:"منقضی",disabled:"غیرفعال",missing:"کاربر حذف‌شده",unavailable:"موتور در دسترس نیست",legacy:"اشتراک قدیمی"};status.textContent=statusLabels[sub.status]||"نامشخص";if(sub.status!=="active"&&sub.status!=="legacy")status.classList.add("is-inactive");
+  const liveInfo=document.createElement("small");const expiry=Number(sub.expiryTime)>0?" · پایان "+new Date(Number(sub.expiryTime)).toLocaleDateString("fa-IR"):"";const usage=Number(sub.usedBytes)>0?" · مصرف "+fmtBytes(sub.usedBytes):"";liveInfo.textContent=(usage+expiry)||"وضعیت از موتور VPN دریافت می‌شود";
+  meta.append(name,date,liveInfo);const status=document.createElement("span");status.className="subscription-status";const statusLabels={active:"فعال",expired:"منقضی",disabled:"غیرفعال",missing:"کاربر حذف‌شده",unavailable:"موتور در دسترس نیست",legacy:"اشتراک قدیمی"};status.textContent=statusLabels[sub.status]||"نامشخص";if(sub.status!=="active"&&sub.status!=="legacy")status.classList.add("is-inactive");
   top.append(icon,meta,status);
   const linkbox=document.createElement("div");linkbox.className="subscription-link";
   const linklabel=document.createElement("small");linklabel.textContent="آدرس اختصاصی اشتراک";
