@@ -21,6 +21,8 @@ systemctl restart amin-panel
 
 The public URL must be HTTPS and must reverse-proxy the panel, including the \`/sub/{token}\` subscription endpoint.
 
+A standard-library Python adapter for the existing sales bot is included at [`telegram-shop/amin_panel_api.py`](../telegram-shop/amin_panel_api.py), with integration guidance in [`telegram-shop/README.md`](../telegram-shop/README.md).
+
 Configure the bot with:
 
 \`\`\`dotenv
