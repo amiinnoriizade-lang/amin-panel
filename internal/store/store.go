@@ -63,6 +63,7 @@ type ShopOrder struct {
 	ClientIdentity string `json:"clientIdentity,omitempty"`
 	ClientSettings string `json:"clientSettings,omitempty"`
 	SubscriptionToken string `json:"subscriptionToken,omitempty"`
+	ProvisioningToken string `json:"provisioningToken,omitempty"`
 	Error string `json:"error,omitempty"`
 	RejectionReason string `json:"rejectionReason,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
