@@ -80,7 +80,7 @@ func canonicalShopProtocol(p string)string{p=strings.ToLower(p);if p=="hysteria2
 func shopProtocolSupported(p string)bool{switch canonicalShopProtocol(p){case "vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria","hysteria2":return true};return false}
 func shopPublicURL()string{
 	raw:=strings.TrimRight(strings.TrimSpace(os.Getenv("AMIN_PANEL_PUBLIC_URL")),"/")
-	u,err:=url.Parse(raw);if err!=nil||u.Scheme!="https"||u.Host==""{return ""}
+	u,err:=url.Parse(raw);if err!=nil||!strings.EqualFold(u.Scheme,"https")||u.Host==""||u.User!=nil||(u.Path!=""&&u.Path!="/")||u.RawQuery!=""||u.Fragment!=""{return ""}
 	return raw
 }
 func shopClientSettings(order store.ShopOrder,inbound map[string]any)(map[string]any,string,error){
