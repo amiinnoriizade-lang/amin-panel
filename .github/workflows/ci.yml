@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, "feature/**", "integration/**", "work/**"]
   pull_request:
-    branches: [main, "integration/**"]
+    branches: [main, "integration/**", "work/**"]
 permissions:
   contents: read
 jobs:
