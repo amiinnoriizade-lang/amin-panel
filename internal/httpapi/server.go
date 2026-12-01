@@ -503,12 +503,12 @@ func handleResellerCreateClient(w http.ResponseWriter,r *http.Request,db *store.
 	client,ok:=clients[0].(map[string]any);if !ok{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client settings"});return}
 	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return}
 	rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not verify inbound"});return}
-	inbound,existing:=findSubscriptionClientInRows(rows,in.InboundID,"")
 	var inboundRaw map[string]any
 	for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil&&int(numericValue(v["id"]))==in.InboundID{inboundRaw=v;break}}
 	if inboundRaw==nil{writeJSON(w,http.StatusNotFound,response{"error":"inbound not found"});return}
 	protocol:=stringValue(inboundRaw["protocol"]);identity:=clientIdentity(protocol,client);if identity==""{writeJSON(w,http.StatusBadRequest,response{"error":"client identity is missing for this protocol"});return}
-	if existing!=nil{writeJSON(w,http.StatusConflict,response{"error":"client identity already exists"});return}
+	_,existing:=findSubscriptionClientInRows(rows,in.InboundID,identity);if existing!=nil{writeJSON(w,http.StatusConflict,response{"error":"client identity already exists"});return}
+	if enabled,ok:=inboundRaw["enable"].(bool);ok&&!enabled{writeJSON(w,http.StatusConflict,response{"error":"inbound is disabled"});return}
 	quota,err:=quotaBytes(client["totalGB"]);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":err.Error()});return}
 	if quota==0&&!profile.Unlimited{writeJSON(w,http.StatusBadRequest,response{"error":"a limited reseller cannot create an unlimited client"});return}
 	if !profile.AllowExternalProxy{delete(client,"externalProxy")}
