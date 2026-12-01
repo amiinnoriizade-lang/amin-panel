@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"crypto/ecdh"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -253,4 +255,14 @@ func TestUpdateInboundRejectsProtocolMigration(t *testing.T) {
 	c,err:=FromEnv();if err!=nil{t.Fatal(err)}
 	_,err=c.UpdateInbound(17,InboundInput{Name:"changed",Protocol:"trojan",Port:443,Settings:json.RawMessage(`{"clients":[]}`)})
 	if err==nil||!strings.Contains(err.Error(),"cannot be changed"){t.Fatalf("expected protocol migration guard, got %v",err)}
+}
+
+func TestEnsureWireGuardSettingsMintsValidX25519Keypair(t *testing.T) {
+ raw,err:=ensureWireGuardSettings(json.RawMessage(`{}`));if err!=nil{t.Fatal(err)}
+ var settings map[string]any;if err:=json.Unmarshal(raw,&settings);err!=nil{t.Fatal(err)}
+ privateRaw,err:=base64.StdEncoding.DecodeString(settings["secretKey"].(string));if err!=nil||len(privateRaw)!=32{t.Fatalf("invalid private key: len=%d err=%v",len(privateRaw),err)}
+ publicRaw,err:=base64.StdEncoding.DecodeString(settings["pubKey"].(string));if err!=nil||len(publicRaw)!=32{t.Fatalf("invalid public key: len=%d err=%v",len(publicRaw),err)}
+ private,err:=ecdh.X25519().NewPrivateKey(privateRaw);if err!=nil{t.Fatal(err)}
+ if !strings.EqualFold(base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()),settings["pubKey"].(string)){t.Fatal("public key does not match private key")}
+ if settings["clientNetwork"]!="10.10.0.0/24"||settings["mtu"]!=float64(1420){t.Fatalf("missing WireGuard defaults: %#v",settings)}
 }
