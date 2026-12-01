@@ -808,7 +808,7 @@ function openForm(kind){
    const url=kind==="nodes"?"/api/v1/nodes":kind==="clients"?(role==="reseller"?"/api/v1/reseller/clients":"/api/v1/engine/clients"):"/api/v1/engine/inbounds";
    const body=kind==="nodes"?obj:kind==="clients"?{inboundId:obj.inboundId,settings:{clients:[readClientEditor(e.target,inbounds.find(x=>Number(x.id)===obj.inboundId)?.protocol||"vless",{})]}}:{name:obj.name,protocol:obj.protocol,port:obj.port,listen:obj.listen||"",enabled:obj.enabled,settings:obj.settings,streamSettings:obj.streamSettings,sniffing:obj.sniffing};
    await api(url,{method:"POST",body:JSON.stringify(body)});
-   $("modal").classList.add("hidden");await loadAll();render();
+   $("modal").classList.add("hidden");if(role==="reseller"){await loadResellerView();page="reseller";render()}else{await loadAll();render()}
   }catch(err){$("modal-error").textContent=err.message}
  };
 }
