@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Structural regression checks for the approved AMIN RGB dashboard composition."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+html = (ROOT / "web/index.html").read_text(encoding="utf-8")
+css = (ROOT / "web/style.css").read_text(encoding="utf-8")
+app = (ROOT / "web/app.js").read_text(encoding="utf-8")
+
+required_html = (
+    'lang="fa" dir="rtl"',
+    'class="sidebar"',
+    'class="hero-copy"',
+    'class="hero-character"',
+    'class="hero-location"',
+    'id="country-landmark"',
+    'class="world-map"',
+    'id="world-routes"',
+    'id="world-nodes"',
+    'id="recent-connections"',
+    'id="cpu-value"',
+    'id="ram-value"',
+    'id="disk-value"',
+    'id="online-count"',
+)
+missing = [item for item in required_html if item not in html]
+if missing:
+    raise SystemExit("Dashboard reference elements missing: " + ", ".join(missing))
+
+for asset in ("amin-hero.svg", "amin-mark.svg", "qrcode.min.js"):
+    if not (ROOT / "web" / ("assets/" + asset if asset.endswith(".svg") else asset)).is_file():
+        raise SystemExit("Dashboard asset missing: " + asset)
+
+desktop_start = css.rfind("@media(min-width:901px)")
+desktop_end = css.find("@media(max-width:900px)", desktop_start)
+if desktop_start < 0 or desktop_end < 0:
+    raise SystemExit("Desktop reference layout media block missing")
+desktop = css[desktop_start:desktop_end]
+for selector in (
+    ".hero-character{grid-column:1;grid-row:1}",
+    ".hero-copy{grid-column:2;grid-row:1}",
+    ".hero-location{grid-column:3;grid-row:1}",
+):
+    if selector not in desktop:
+        raise SystemExit("Desktop hero placement regression: " + selector)
+
+mobile_start = css.rfind("@media(max-width:620px)")
+mobile = css[mobile_start:] if mobile_start >= 0 else ""
+for selector in (
+    ".hero-copy{grid-column:1/-1;grid-row:1}",
+    ".hero-character{grid-column:1;grid-row:2;min-height:164px}",
+    ".hero-location{grid-column:2;grid-row:2;padding:10px}",
+):
+    if selector not in mobile:
+        raise SystemExit("Mobile hero placement regression: " + selector)
+
+for feature in ("function updateSystemMetrics", "function refreshWorldMap", "function renderRecentConnections"):
+    if feature not in app:
+        raise SystemExit("Live dashboard behavior missing: " + feature)
+
+print("AMIN RGB dashboard structural acceptance passed: character left, location right, responsive layout, live map/telemetry, connection list and local assets.")
