@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -311,7 +312,7 @@ func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
 	public := httptest.NewRequest(http.MethodGet, "/sub/"+result.Token, nil)
 	publicRec := httptest.NewRecorder()
 	h.ServeHTTP(publicRec, public)
-	if publicRec.Code != http.StatusOK || !strings.Contains(publicRec.Body.String(), "vless://client-uuid-7@example.com:443") { t.Fatalf("live subscription status=%d body=%q", publicRec.Code, publicRec.Body.String()) }
+	if publicRec.Code != http.StatusOK || !strings.Contains(decodeSubscriptionBody(publicRec.Body.String()), "vless://client-uuid-7@example.com:443") { t.Fatalf("live subscription status=%d body=%q", publicRec.Code, publicRec.Body.String()) }
 	enabled = false
 	publicRec = httptest.NewRecorder()
 	h.ServeHTTP(publicRec, public)
@@ -398,12 +399,14 @@ func TestResellerCreateClientReservesTrafficAndScopesOwnership(t *testing.T) {
 	patchBody:=`{"settings":{"clients":[{"id":"client-uuid-7","email":"sales-user","enable":true,"totalGB":2147483648}]}}`;patch:=httptest.NewRequest(http.MethodPatch,"/api/v1/reseller/clients/7/client-uuid-7",strings.NewReader(patchBody));patch.AddCookie(resellerCookie);patch.Header.Set("X-AMIN-REQUEST","1");patchRec:=httptest.NewRecorder();h.ServeHTTP(patchRec,patch);if patchRec.Code!=http.StatusOK{t.Fatalf("top-up status=%d body=%s",patchRec.Code,patchRec.Body.String())}
 	st,err=store.Open(dataPath);if err!=nil{t.Fatal(err)};snapshot=st.Snapshot();if snapshot.Resellers[0].SpentBytes!=2147483648||snapshot.ResellerClients[0].ChargedBytes!=2147483648{t.Fatalf("top-up ledger mismatch: %#v %#v",snapshot.Resellers,snapshot.ResellerClients)}
 	subReq:=httptest.NewRequest(http.MethodPost,"/api/v1/reseller/subscriptions",strings.NewReader(`{"name":"sales-user","content":"dmxlc3M6Ly9jbGllbnQ=","inboundId":7,"identity":"client-uuid-7"}`));subReq.AddCookie(resellerCookie);subReq.Header.Set("X-AMIN-REQUEST","1");subRec:=httptest.NewRecorder();h.ServeHTTP(subRec,subReq);if subRec.Code!=http.StatusCreated{t.Fatalf("subscription create status=%d body=%s",subRec.Code,subRec.Body.String())};var subResult struct{Token string `json:"token"`};if err:=json.Unmarshal(subRec.Body.Bytes(),&subResult);err!=nil||len(subResult.Token)!=48{t.Fatalf("invalid subscription response: %s (%v)",subRec.Body.String(),err)}
-	publicReq:=httptest.NewRequest(http.MethodGet,"/sub/"+subResult.Token,nil);publicRec:=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusOK||!strings.Contains(publicRec.Body.String(),"vless://client-uuid-7"){t.Fatalf("public subscription status=%d body=%q",publicRec.Code,publicRec.Body.String())}
+	publicReq:=httptest.NewRequest(http.MethodGet,"/sub/"+subResult.Token,nil);publicRec:=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusOK||!strings.Contains(decodeSubscriptionBody(publicRec.Body.String()),"vless://client-uuid-7"){t.Fatalf("public subscription status=%d body=%q",publicRec.Code,publicRec.Body.String())}
 	deleteReq:=httptest.NewRequest(http.MethodDelete,"/api/v1/reseller/clients/7/client-uuid-7",strings.NewReader(`{}`));deleteReq.AddCookie(resellerCookie);deleteReq.Header.Set("X-AMIN-REQUEST","1");deleteRec:=httptest.NewRecorder();h.ServeHTTP(deleteRec,deleteReq);if deleteRec.Code!=http.StatusOK{t.Fatalf("delete status=%d body=%s",deleteRec.Code,deleteRec.Body.String())}
 	st,err=store.Open(dataPath);if err!=nil{t.Fatal(err)};snapshot=st.Snapshot();if snapshot.Resellers[0].SpentBytes!=0||len(snapshot.ResellerClients)!=0{t.Fatalf("delete refund mismatch: %#v %#v",snapshot.Resellers,snapshot.ResellerClients)}
 	publicRec=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusNotFound{t.Fatalf("subscription should stop after client deletion, status=%d body=%q",publicRec.Code,publicRec.Body.String())}
 	revoke:=httptest.NewRequest(http.MethodDelete,"/api/v1/reseller/subscriptions/"+subResult.Token,strings.NewReader(`{}`));revoke.AddCookie(resellerCookie);revoke.Header.Set("X-AMIN-REQUEST","1");revokeRec:=httptest.NewRecorder();h.ServeHTTP(revokeRec,revoke);if revokeRec.Code!=http.StatusOK{t.Fatalf("reseller subscription revoke status=%d body=%s",revokeRec.Code,revokeRec.Body.String())}
 }
+
+func decodeSubscriptionBody(body string)string{decoded,err:=base64.StdEncoding.DecodeString(body);if err!=nil{return body};return string(decoded)}
 
 func TestTelegramShopReceiptApprovalProvisionsClientAndSubscription(t *testing.T) {
  engineClient := ""
@@ -466,5 +469,6 @@ func TestTelegramShopReceiptApprovalProvisionsClientAndSubscription(t *testing.T
  orderStatus:=httptest.NewRequest(http.MethodGet,"/api/v1/shop/bot/orders/"+orderID+"?telegramUserId=12345",nil);orderStatus.RemoteAddr="127.0.0.1:1234";orderStatus.Header.Set("X-AMIN-BOT-TOKEN",botToken);statusRec:=httptest.NewRecorder();h.ServeHTTP(statusRec,orderStatus)
  if statusRec.Code!=http.StatusOK||!strings.Contains(statusRec.Body.String(),token){t.Fatalf("bot order status=%d %s",statusRec.Code,statusRec.Body.String())}
  wrongUser:=httptest.NewRequest(http.MethodGet,"/api/v1/shop/bot/orders/"+orderID+"?telegramUserId=99999",nil);wrongUser.RemoteAddr="127.0.0.1:1234";wrongUser.Header.Set("X-AMIN-BOT-TOKEN",botToken);wrongRec:=httptest.NewRecorder();h.ServeHTTP(wrongRec,wrongUser);if wrongRec.Code!=http.StatusNotFound{t.Fatalf("cross-user order status=%d body=%s",wrongRec.Code,wrongRec.Body.String())}
- publicReq:=httptest.NewRequest(http.MethodGet,"/sub/"+token,nil);publicRec:=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusOK||!strings.Contains(publicRec.Body.String(),"vless://"){t.Fatalf("shop subscription=%d %q",publicRec.Code,publicRec.Body.String())}
+ publicReq:=httptest.NewRequest(http.MethodGet,"/sub/"+token,nil);publicRec:=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusOK||!strings.Contains(decodeSubscriptionBody(publicRec.Body.String()),"vless://"){t.Fatalf("shop subscription=%d %q",publicRec.Code,publicRec.Body.String())}
+ pageReq:=httptest.NewRequest(http.MethodGet,"/subscription/"+token,nil);pageRec:=httptest.NewRecorder();h.ServeHTTP(pageRec,pageReq);if pageRec.Code!=http.StatusOK||!strings.Contains(pageRec.Body.String(),"Buyer VPN")||!strings.Contains(pageRec.Body.String(),"/sub/"+token){t.Fatalf("customer subscription page=%d %q",pageRec.Code,pageRec.Body.String())}
 }
