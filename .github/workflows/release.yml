@@ -1,7 +1,7 @@
 name: Release packages
 on:
   push:
-    branches: ["integration/real-vpn-engine", "feature/rgb-command-center-preview", "fix/dev65-mobile-layout"]
+    branches: ["integration/real-vpn-engine", "feature/rgb-command-center-preview", "fix/dev65-mobile-layout", "work/**"]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
@@ -21,6 +21,8 @@ jobs:
       - name: Validate panel before packaging
         run: |
           node --check web/app.js
+          python3 -m py_compile telegram-shop/amin_panel_api.py
+          python3 -m unittest discover -s telegram-shop -p "test_*.py"
           bash -n install.sh
           go test ./...
           go vet ./...
@@ -125,6 +127,7 @@ jobs:
           install -m 0755 dist/amin-node-agent "dist/${PKG}/remote-node/amin-node-agent"
           cp -a remote-node/install-node-agent.sh remote-node/amin-node-agent.service remote-node/README.md "dist/${PKG}/remote-node/"
           cp README.md LICENSE "dist/${PKG}/"
+          cp -a docs telegram-shop "dist/${PKG}/"
           tar -C dist -czf dist/amin-panel-linux-amd64.tar.gz "${PKG}"
           (cd dist && sha256sum amin-panel-linux-amd64.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
