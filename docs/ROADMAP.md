@@ -45,3 +45,34 @@ Every protocol must pass dependency checks, install/configure/start/stop/status/
 - [ ] Signed versioned release packages for amd64 and arm64
 
 A UI label, protocol allowlist, successful API call or successful compile is not evidence that a protocol is operational.
+## Product features — not yet implemented in AMIN PANEL
+
+These are explicit release blockers. Existing AminUI source is a reference implementation, not evidence that the feature has been ported into this repository.
+
+### Live subscriptions
+- [ ] Replace stored static subscription content with a server-side renderer tied to a stable engine client identity (node, inbound, client ID/email).
+- [ ] Generate the subscription response from current enabled state, quota, expiry and current inbound/client configuration on every request (with bounded caching only if invalidation is guaranteed).
+- [ ] Revoke by disabling/deleting the subscription-to-client mapping and prevent revoked tokens from returning configuration.
+- [ ] Add subscription detail page with readable status, quota/usage/expiry, copy link, QR code and client update instructions.
+- [ ] Add tests for changed credentials, changed quota/expiry, disabled/deleted clients, missing engine, token revocation and cross-client isolation.
+
+### Resellers and delegated permissions
+- [ ] Port the AminUI reseller profile, balance ledger and ownership model; do not copy only the UI.
+- [ ] Enforce per-reseller client count, traffic allowance, expiry, minimum create/top-up, allowed inbound IDs and account ownership on every API mutation.
+- [ ] Add admin CRUD, recharge/debit, audit events and reseller dashboard/API routes.
+- [ ] Add adversarial tests proving a reseller cannot access another reseller's clients or unassigned inbounds and cannot bypass limits through edit, reset, delete or bulk operations.
+
+### Telegram shop
+- [ ] Implement shop catalog/plans, order lifecycle and unique order references.
+- [ ] Implement payment-provider integration or manual receipt submission with immutable audit trail and admin approve/reject actions.
+- [ ] On approved payment, provision the selected engine client atomically/idempotently and deliver the actual live subscription/config to the Telegram account.
+- [ ] Link Telegram identity, panel client, reseller attribution and order; handle duplicate webhooks, retries, refunds and provisioning failures.
+- [ ] Add tests using a mocked Telegram API and payment provider; never mark an order paid based only on a client callback.
+
+### UI and release acceptance
+- [ ] Add real navigation and pages for resellers and Telegram shop; hide unavailable actions rather than rendering nonfunctional controls.
+- [ ] Visually verify dashboard and every management page against the approved AMIN reference at desktop and mobile breakpoints.
+- [ ] Build a clean-install/upgrade test matrix for supported Ubuntu versions and amd64/arm64; verify backup and rollback.
+- [ ] Publish a release only after protocol E2E, subscription, reseller, shop, security and UI acceptance suites pass.
+
+**Release rule:** until the checkboxes above are implemented and their tests pass, AMIN PANEL must not be described or packaged as having live subscriptions, reseller management, or a Telegram shop. A green compile/CI run is necessary but not sufficient.
