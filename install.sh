@@ -196,7 +196,7 @@ fi
 HEALTH_OK=0
 for attempt in $(seq 1 30); do
   if curl -fsS http://127.0.0.1:8090/api/v1/health 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if d.get("ok") is True else 1)' 2>/dev/null; then
-    if curl -fsS http://127.0.0.1:8090/api/v1/capabilities 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if d.get("engineConfigured") is True else 1)' 2>/dev/null; then HEALTH_OK=1; break; fi
+    if curl -fsS http://127.0.0.1:8090/api/v1/health/engine 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if d.get("engineConnected") is True else 1)' 2>/dev/null; then HEALTH_OK=1; break; fi
   fi
   sleep 1
 done
