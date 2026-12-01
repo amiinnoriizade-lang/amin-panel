@@ -475,9 +475,10 @@ func renderLiveSubscription(inbound,client map[string]any,requestHost string)(st
 	network:=stringValue(stream["network"]);if network==""{network="tcp"}
 	security:=stringValue(stream["security"])
 	query:=url.Values{"type":[]string{network}}
+	if protocol=="vless"{query.Set("encryption","none");if flow:=stringValue(client["flow"]);flow!=""{query.Set("flow",flow)}}
 	sni,fp:="", "chrome"
 	if security=="tls"{tls:=objectValue(stream["tlsSettings"]);sni=stringValue(tls["serverName"]);if stringValue(tls["fingerprint"])!=""{fp=stringValue(tls["fingerprint"])};if alpn:=stringValue(tls["alpn"]);alpn!=""{query.Set("alpn",alpn)}}
-	if security=="reality"{reality:=objectValue(stream["realitySettings"]);sni=stringValue(reality["serverName"]);if stringValue(reality["fingerprint"])!=""{fp=stringValue(reality["fingerprint"])};if key:=stringValue(reality["publicKey"]);key!=""{query.Set("pbk",key)};if sid:=stringValue(reality["shortId"]);sid!=""{query.Set("sid",sid)};if spx:=stringValue(reality["spiderX"]);spx!=""{query.Set("spx",spx)}}
+	if security=="reality"{reality:=objectValue(stream["realitySettings"]);sni=stringValue(reality["serverName"]);if stringValue(reality["fingerprint"])!=""{fp=stringValue(reality["fingerprint"])};if key:=stringValue(reality["publicKey"]);key!=""{query.Set("pbk",key)};sid:=stringValue(reality["shortId"]);if sid==""{if ids,ok:=reality["shortIds"].([]any);ok&&len(ids)>0{sid=stringValue(ids[0])}};if sid!=""{query.Set("sid",sid)};if spx:=stringValue(reality["spiderX"]);spx!=""{query.Set("spx",spx)}}
 	if security!=""&&security!="none"{if sni!=""{query.Set("sni",sni)};query.Set("fp",fp);query.Set("security",security)}
 	if network=="ws"{ws:=objectValue(stream["wsSettings"]);if path:=stringValue(ws["path"]);path!=""{query.Set("path",path)}else{query.Set("path","/")};headers:=objectValue(ws["headers"]);if h:=stringValue(headers["Host"]);h!=""{query.Set("host",h)}}
 	if network=="grpc"{grpc:=objectValue(stream["grpcSettings"]);if service:=stringValue(grpc["serviceName"]);service!=""{query.Set("serviceName",service)}}
