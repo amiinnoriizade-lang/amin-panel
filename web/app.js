@@ -762,7 +762,7 @@ function inboundDefaults(protocol){
   case "shadowsocks":return {settings:{method:"chacha20-ietf-poly1305",password:randomToken(16),network:"tcp,udp",clients:[],ivCheck:false},streamSettings:emptyStream,sniffing};
   case "anytls":return {settings:{clients:[],paddingScheme:["stop=8","0=30-30","1=100-400","2=400-500,c,500-1000,c,500-1000,c,500-1000,c,500-1000","3=9-9,500-1000","4=500-1000","5=500-1000","6=500-1000","7=500-1000"]},streamSettings:emptyStream,sniffing};
   case "tuic":return {settings:{clients:[],congestionControl:"cubic",authTimeout:3,zeroRttHandshake:false,heartbeat:10,udpTimeout:60},streamSettings:emptyStream,sniffing};
-  case "hysteria":
+  case "hysteria":return {settings:{version:1,clients:[]},streamSettings:emptyStream,sniffing};
   case "hysteria2":return {settings:{version:2,clients:[]},streamSettings:emptyStream,sniffing};
   case "l2tp":return {settings:{ipsecEnable:true,ipsecPsk:randomToken(24),allowRaw:false,clientToClient:false,crossInbound:false,ipRanges:[],dns1:"8.8.8.8",dns2:"8.8.4.4",mtu:1400,userLimit:10,userLimitStrategy:"accept",clients:[],externalProxy:[]},streamSettings:{},sniffing:{}};
   case "l2tp-raw":return {settings:{ipsecEnable:false,ipsecPsk:"",allowRaw:true,clientToClient:false,crossInbound:false,ipRanges:[],dns1:"8.8.8.8",dns2:"8.8.4.4",mtu:1400,userLimit:10,userLimitStrategy:"accept",clients:[],externalProxy:[]},streamSettings:{},sniffing:{}};
