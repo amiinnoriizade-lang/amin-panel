@@ -52,7 +52,8 @@ class DashboardContract(unittest.TestCase):
         self.assertIn("موقعیت سرور اصلی", self.html)
         self.assertNotIn('countryCode","countryCode"', self.js)
         self.assertNotIn("Amsterdam", self.html + self.js)
-        self.assertNotIn("upload.wikimedia.org", self.html + self.js)
+        self.assertIn("upload.wikimedia.org", self.js)
+        self.assertIn('id="location-landmark"', self.html)
 
     def test_reference_visual_treatment_is_present(self):
         for token in ("@keyframes bolt-flicker", ".hero:after", ".operator-halo",
@@ -61,6 +62,10 @@ class DashboardContract(unittest.TestCase):
             self.assertIn(token, self.css)
         self.assertIn('class="hero-operator"', self.html)
         self.assertIn('class="dashboard-grid"', self.html)
+        self.assertIn('id="dashboard-protocols"', self.html)
+        self.assertIn('id="management-head"', self.html)
+        self.assertIn('id="location-landmark"', self.html)
+        self.assertIn("landmarkImageUrl", self.js)
 
     def test_node_form_does_not_require_manual_geolocation(self):
         self.assertNotIn('field("کشور محل سرور","country")', self.js)
