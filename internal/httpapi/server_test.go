@@ -404,3 +404,67 @@ func TestResellerCreateClientReservesTrafficAndScopesOwnership(t *testing.T) {
 	publicRec=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusNotFound{t.Fatalf("subscription should stop after client deletion, status=%d body=%q",publicRec.Code,publicRec.Body.String())}
 	revoke:=httptest.NewRequest(http.MethodDelete,"/api/v1/reseller/subscriptions/"+subResult.Token,strings.NewReader(`{}`));revoke.AddCookie(resellerCookie);revoke.Header.Set("X-AMIN-REQUEST","1");revokeRec:=httptest.NewRecorder();h.ServeHTTP(revokeRec,revoke);if revokeRec.Code!=http.StatusOK{t.Fatalf("reseller subscription revoke status=%d body=%s",revokeRec.Code,revokeRec.Body.String())}
 }
+
+func TestTelegramShopReceiptApprovalProvisionsClientAndSubscription(t *testing.T) {
+ engineClient := ""
+ addCalls := 0
+ engineServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+  w.Header().Set("Content-Type", "application/json")
+  switch r.URL.Path {
+  case "/panel/login":
+   http.SetCookie(w, &http.Cookie{Name:"vpn-ui", Value:"session", Path:"/panel"})
+   _, _ = w.Write([]byte("{\"success\":true}"))
+  case "/panel/panel/api/inbounds/list":
+   clientsJSON := "[]"
+   if engineClient != "" { clientsJSON = "[" + engineClient + "]" }
+   settingsJSON, _ := json.Marshal(map[string]json.RawMessage{"clients":json.RawMessage(clientsJSON)})
+   body, _ := json.Marshal(map[string]any{"success":true, "obj":[]any{map[string]any{"id":7,"protocol":"vless","port":443,"enable":true,"settings":string(settingsJSON),"streamSettings":"{\"network\":\"tcp\",\"security\":\"none\"}"}}})
+   _, _ = w.Write(body)
+  case "/panel/panel/api/inbounds/addClient":
+   addCalls++
+   if err := r.ParseForm(); err != nil { t.Error(err) }
+   var posted map[string]any
+   if err := json.Unmarshal([]byte(r.Form.Get("settings")), &posted); err != nil { t.Error(err) } else if arr, ok := posted["clients"].([]any); ok && len(arr)==1 {
+    raw, _ := json.Marshal(arr[0]); engineClient = string(raw)
+   }
+   _, _ = w.Write([]byte("{\"success\":true,\"obj\":null}"))
+  default: http.NotFound(w,r)
+  }
+ }))
+ defer engineServer.Close()
+ dataPath := t.TempDir()+"/state.json"
+ t.Setenv("AMIN_PANEL_DATA",dataPath)
+ t.Setenv("AMIN_ENGINE_BASE_URL",engineServer.URL+"/panel")
+ t.Setenv("AMIN_ENGINE_USERNAME","admin")
+ t.Setenv("AMIN_ENGINE_PASSWORD","engine-secret")
+ t.Setenv("AMIN_TELEGRAM_SHOP_TOKEN",strings.Repeat("a",64))
+ t.Setenv("AMIN_PANEL_PUBLIC_URL","https://panel.example.com")
+ h := New()
+ setup := httptest.NewRecorder()
+ h.ServeHTTP(setup,httptest.NewRequest(http.MethodPost,"/api/v1/auth/setup",strings.NewReader("{\"username\":\"admin\",\"password\":\"long-enough-test-password\"}")))
+ if setup.Code != http.StatusCreated { t.Fatalf("setup=%d %s",setup.Code,setup.Body.String()) }
+ adminCookie := setup.Result().Cookies()[0]
+ planBody := "{\"name\":\"VLESS 1GB\",\"description\":\"Test plan\",\"inboundId\":7,\"protocol\":\"vless\",\"quotaBytes\":1073741824,\"durationDays\":30,\"priceMinor\":500,\"currency\":\"EUR\",\"enabled\":true}"
+ planReq := httptest.NewRequest(http.MethodPost,"/api/v1/shop/plans",strings.NewReader(planBody)); planReq.AddCookie(adminCookie); planReq.Header.Set("X-AMIN-REQUEST","1")
+ planRec := httptest.NewRecorder(); h.ServeHTTP(planRec,planReq)
+ if planRec.Code != http.StatusCreated { t.Fatalf("plan create=%d %s",planRec.Code,planRec.Body.String()) }
+ var plan map[string]any; if err:=json.Unmarshal(planRec.Body.Bytes(),&plan);err!=nil{t.Fatal(err)}; planID:=plan["id"].(string)
+ botToken:=strings.Repeat("a",64)
+ botReq:=httptest.NewRequest(http.MethodGet,"/api/v1/shop/bot/plans",nil);botReq.Header.Set("X-AMIN-BOT-TOKEN",botToken);botRec:=httptest.NewRecorder();h.ServeHTTP(botRec,botReq)
+ if botRec.Code!=http.StatusOK||!strings.Contains(botRec.Body.String(),planID){t.Fatalf("bot plans=%d %s",botRec.Code,botRec.Body.String())}
+ orderBody:="{\"telegramUserId\":12345,\"telegramUsername\":\"buyer\",\"planId\":\""+planID+"\",\"clientName\":\"Buyer VPN\"}"
+ orderReq:=httptest.NewRequest(http.MethodPost,"/api/v1/shop/bot/orders",strings.NewReader(orderBody));orderReq.Header.Set("X-AMIN-BOT-TOKEN",botToken);orderRec:=httptest.NewRecorder();h.ServeHTTP(orderRec,orderReq)
+ if orderRec.Code!=http.StatusCreated{t.Fatalf("order create=%d %s",orderRec.Code,orderRec.Body.String())}
+ var order map[string]any;if err:=json.Unmarshal(orderRec.Body.Bytes(),&order);err!=nil{t.Fatal(err)};orderID:=order["orderId"].(string)
+ receiptReq:=httptest.NewRequest(http.MethodPost,"/api/v1/shop/bot/orders/"+orderID+"/receipt",strings.NewReader("{\"telegramUserId\":12345,\"fileId\":\"telegram-file-id\",\"caption\":\"paid\"}"));receiptReq.Header.Set("X-AMIN-BOT-TOKEN",botToken);receiptRec:=httptest.NewRecorder();h.ServeHTTP(receiptRec,receiptReq)
+ if receiptRec.Code!=http.StatusOK{t.Fatalf("receipt=%d %s",receiptRec.Code,receiptRec.Body.String())}
+ approveReq:=httptest.NewRequest(http.MethodPost,"/api/v1/shop/orders/"+orderID+"/approve",strings.NewReader("{}"));approveReq.AddCookie(adminCookie);approveReq.Header.Set("X-AMIN-REQUEST","1");approveRec:=httptest.NewRecorder();h.ServeHTTP(approveRec,approveReq)
+ if approveRec.Code!=http.StatusOK{t.Fatalf("approve=%d %s",approveRec.Code,approveRec.Body.String())};if addCalls!=1{t.Fatalf("engine AddClient calls=%d want 1",addCalls)}
+ var delivered map[string]any;if err:=json.Unmarshal(approveRec.Body.Bytes(),&delivered);err!=nil{t.Fatal(err)}
+ token,ok:=delivered["subscriptionToken"].(string);if !ok||len(token)!=48||delivered["status"]!="delivered"{t.Fatalf("approval response=%s",approveRec.Body.String())}
+ approveAgain:=httptest.NewRecorder();h.ServeHTTP(approveAgain,approveReq);if approveAgain.Code!=http.StatusOK||addCalls!=1{t.Fatalf("approval retry=%d body=%s AddClient calls=%d",approveAgain.Code,approveAgain.Body.String(),addCalls)}
+ orderStatus:=httptest.NewRequest(http.MethodGet,"/api/v1/shop/bot/orders/"+orderID+"?telegramUserId=12345",nil);orderStatus.Header.Set("X-AMIN-BOT-TOKEN",botToken);statusRec:=httptest.NewRecorder();h.ServeHTTP(statusRec,orderStatus)
+ if statusRec.Code!=http.StatusOK||!strings.Contains(statusRec.Body.String(),token){t.Fatalf("bot order status=%d %s",statusRec.Code,statusRec.Body.String())}
+ wrongUser:=httptest.NewRequest(http.MethodGet,"/api/v1/shop/bot/orders/"+orderID+"?telegramUserId=99999",nil);wrongUser.Header.Set("X-AMIN-BOT-TOKEN",botToken);wrongRec:=httptest.NewRecorder();h.ServeHTTP(wrongRec,wrongUser);if wrongRec.Code!=http.StatusNotFound{t.Fatalf("cross-user order status=%d body=%s",wrongRec.Code,wrongRec.Body.String())}
+ publicReq:=httptest.NewRequest(http.MethodGet,"/sub/"+token,nil);publicRec:=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusOK||!strings.Contains(publicRec.Body.String(),"vless://"){t.Fatalf("shop subscription=%d %q",publicRec.Code,publicRec.Body.String())}
+}
