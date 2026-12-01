@@ -35,15 +35,15 @@ func New() http.Handler {
 	 var sub *store.Subscription
 	 for _,candidate:=range db.Snapshot().Subscriptions{if candidate.Token==token{copy:=candidate;sub=&copy;break}}
 	 if sub==nil||sub.Content==""{http.NotFound(w,r);return}
+	 var liveInbound,liveClient map[string]any
 	 if sub.InboundID>0&&sub.Identity!=""{
 	  ec,err:=engine.FromEnv();if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
 	  inbound,client,err:=findSubscriptionClient(ec,sub.InboundID,sub.Identity);if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
 	  if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){http.NotFound(w,r);return}
+	  liveInbound,liveClient=inbound,client
 	 }
 	 content:=sub.Content
-	 if sub.InboundID>0&&sub.Identity!=""{
-	  ec,err:=engine.FromEnv();if err==nil{inbound,client,e:=findSubscriptionClient(ec,sub.InboundID,sub.Identity);if e==nil&&inbound!=nil&&client!=nil{if live,ok:=renderLiveSubscription(inbound,client,r.Host);ok{content=live}}}
-	 }
+	 if liveInbound!=nil&&liveClient!=nil{if live,ok:=renderLiveSubscription(liveInbound,liveClient,r.Host);ok{content=live}}
 	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff")
 	 _,_=w.Write([]byte(content))
 	})
