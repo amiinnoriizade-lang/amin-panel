@@ -84,6 +84,9 @@ func New() http.Handler {
 	 if len(updates)>0{_ = db.Update(func(st *store.State)error{for i:=range st.ResellerClients{if st.ResellerClients[i].ResellerID!=sess.resellerID{continue};key:=strconv.Itoa(st.ResellerClients[i].InboundID)+":"+st.ResellerClients[i].Identity;if value,ok:=updates[key];ok&&value>st.ResellerClients[i].ConsumedBytes{st.ResellerClients[i].ConsumedBytes=value}};return nil})}
 	 writeJSON(w,http.StatusOK,out)
 	})))
+	mux.Handle("/api/v1/reseller/clients/",auth.requireReseller(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 handleResellerClientMutation(w,r,db,auth)
+	})))
 	mux.Handle("/api/v1/resellers",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 switch r.Method{
 	 case http.MethodGet:
@@ -524,3 +527,58 @@ func handleResellerCreateClient(w http.ResponseWriter,r *http.Request,db *store.
 }
 func containsInt(values []int,want int)bool{for _,v:=range values{if v==want{return true}};return false}
 func quotaBytes(value any)(int64,error){n:=numericValue(value);if math.IsNaN(n)||math.IsInf(n,0)||n<0||n>float64(int64(^uint64(0)>>1))||math.Trunc(n)!=n{return 0,errors.New("client quota must be a non-negative integer byte count")};return int64(n),nil}
+
+func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *store.Store,auth *authManager){
+	parts:=strings.Split(strings.TrimPrefix(r.URL.Path,"/api/v1/reseller/clients/"),"/")
+	if len(parts)!=2||parts[0]==""||parts[1]==""{writeJSON(w,http.StatusBadRequest,response{"error":"expected inbound id and client identity"});return}
+	inboundID,err:=strconv.Atoi(parts[0]);if err!=nil||inboundID<=0{writeJSON(w,http.StatusBadRequest,response{"error":"invalid inbound id"});return}
+	identity,err:=url.PathUnescape(parts[1]);if err!=nil||identity==""||strings.Contains(identity,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"invalid client identity"});return}
+	sess,ok:=auth.sessionForRequest(r);if !ok{writeJSON(w,http.StatusUnauthorized,response{"error":"session expired"});return}
+	snapshot:=db.Snapshot();var profile *store.Reseller;var owner *store.ResellerClient
+	for _,v:=range snapshot.Resellers{if v.ID==sess.resellerID{copy:=v;profile=&copy;break}}
+	for _,v:=range snapshot.ResellerClients{if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==identity{copy:=v;owner=&copy;break}}
+	if profile==nil||!profile.Enable{writeJSON(w,http.StatusForbidden,response{"error":"reseller account is disabled"});return}
+	if !containsInt(profile.InboundIDs,inboundID)||owner==nil{writeJSON(w,http.StatusNotFound,response{"error":"client not found in your account"});return}
+	ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return}
+	rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not load live client"});return}
+	inbound,client:=findSubscriptionClientInRows(rows,inboundID,identity);if inbound==nil||client==nil{writeJSON(w,http.StatusNotFound,response{"error":"VPN client no longer exists"});return}
+	up,down:=subscriptionUsage(inbound,client);consumed:=int64(up+down);if owner.ConsumedBytes>consumed{consumed=owner.ConsumedBytes}
+	oldQuota,err:=quotaBytes(client["totalGB"]);if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"live client quota is invalid"});return}
+	switch r.Method{
+	case http.MethodDelete:
+		quote,err:=resellerledger.BuildQuote(resellerledger.Profile{AllowanceBytes:profile.AllowanceBytes,SpentBytes:profile.SpentBytes,Unlimited:profile.Unlimited},resellerledger.Input{Delete:true,OldCharged:owner.ChargedBytes,Consumed:consumed})
+		if err!=nil{writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
+		out,err:=ec.DeleteClient(inboundID,identity);if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected deletion: "+err.Error()});return}
+		err=db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes=quote.NewSpentBytes}};next:=make([]store.ResellerClient,0,len(st.ResellerClients));for _,v:=range st.ResellerClients{if !(v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==identity){next=append(next,v)}};st.ResellerClients=next;return nil})
+		if err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"client was deleted but balance reconciliation failed; contact administrator"});return}
+		writeJSON(w,http.StatusOK,response{"deleted":true,"refundedBytes":quote.RefundBytes,"engine":out})
+	case http.MethodPatch:
+		var input struct{Settings json.RawMessage `json:"settings"`}
+		if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&input)!=nil||!json.Valid(input.Settings){writeJSON(w,http.StatusBadRequest,response{"error":"invalid client update settings"});return}
+		var settings map[string]any;if json.Unmarshal(input.Settings,&settings)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"settings must be an object"});return}
+		clients,ok:=settings["clients"].([]any);if !ok||len(clients)!=1{writeJSON(w,http.StatusBadRequest,response{"error":"exactly one client must be updated"});return}
+		updatedClient,ok:=clients[0].(map[string]any);if !ok{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client settings"});return}
+		newQuota,err:=quotaBytes(updatedClient["totalGB"]);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":err.Error()});return}
+		if !profile.AllowExternalProxy{delete(updatedClient,"externalProxy")}
+		newIdentity:=clientIdentity(stringValue(inbound["protocol"]),updatedClient);if newIdentity==""||strings.Contains(newIdentity,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"updated client identity is invalid"});return}
+		if newIdentity!=identity{if _,duplicate:=findSubscriptionClientInRows(rows,inboundID,newIdentity);duplicate!=nil{writeJSON(w,http.StatusConflict,response{"error":"client identity already exists"});return}}
+		if profile.DaysPerGB>0{
+			if newQuota==0{writeJSON(w,http.StatusBadRequest,response{"error":"days-per-GB requires a finite quota"});return}
+			base:=time.Now().UnixMilli();oldExpiry:=int64(numericValue(client["expiryTime"]));if oldExpiry>base{base=oldExpiry}
+			deltaGB:=float64(newQuota-oldQuota)/float64(resellerledger.GBToBytes(1));deltaDays:=deltaGB*float64(profile.DaysPerGB)
+			deltaMillis:=deltaDays*float64(24*time.Hour)/float64(time.Millisecond);if math.IsNaN(deltaMillis)||math.IsInf(deltaMillis,0)||math.Abs(deltaMillis)>float64(int64(^uint64(0)>>1)-base){writeJSON(w,http.StatusBadRequest,response{"error":"quota duration is too large"});return}
+			expiry:=base+int64(deltaMillis);if expiry<time.Now().UnixMilli(){expiry=time.Now().UnixMilli()};updatedClient["expiryTime"]=expiry
+		}
+		encoded,err:=json.Marshal(settings);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"could not encode client settings"});return}
+		quote,err:=resellerledger.BuildQuote(resellerledger.Profile{AllowanceBytes:profile.AllowanceBytes,SpentBytes:profile.SpentBytes,Unlimited:profile.Unlimited,MinCreateGB:profile.MinCreateGB,MinAddGB:profile.MinAddGB},resellerledger.Input{OldTotal:oldQuota,NewTotal:newQuota,OldCharged:owner.ChargedBytes,Consumed:consumed})
+		if err!=nil{writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
+		newEmail:=stringValue(updatedClient["email"]);if newEmail==""{newEmail=newIdentity}
+		reserved:=false
+		err=db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{if !st.Resellers[i].Enable{return errors.New("reseller account is disabled")};st.Resellers[i].SpentBytes=quote.NewSpentBytes;reserved=true;break}};if !reserved{return os.ErrNotExist};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==identity{v.Identity=newIdentity;v.Email=newEmail;v.ChargedBytes=quote.NewChargedBytes;v.ConsumedBytes=consumed;return nil}};return os.ErrNotExist})
+		if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"could not reserve reseller balance: "+err.Error()});return}
+		out,err:=ec.UpdateClient(inboundID,identity,encoded)
+		if err!=nil{_ = db.Update(func(st *store.State)error{delta:=quote.NewSpentBytes-profile.SpentBytes;for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes-=delta;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==newIdentity{v.Identity=identity;v.Email=owner.Email;v.ChargedBytes=owner.ChargedBytes;v.ConsumedBytes=owner.ConsumedBytes}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client update; reseller balance reservation was rolled back: "+err.Error()});return}
+		w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
+	default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+	}
+}
