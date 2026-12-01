@@ -354,6 +354,7 @@ func New() http.Handler {
 		if r.Method==http.MethodGet{writeJSON(w,http.StatusOK,db.Snapshot().Clients);return}
 		writeJSON(w,http.StatusNotImplemented,response{"error":"client provisioning is unavailable until protocol adapters are installed"})
 	})))
+	registerShopRoutes(mux,db,auth)
 	mux.Handle("/",http.FileServer(http.Dir("web")))
 	return securityHeaders(mux)
 }
