@@ -364,7 +364,7 @@ func TestResellerCreateClientReservesTrafficAndScopesOwnership(t *testing.T) {
 		switch r.URL.Path{
 		case "/panel/login":http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`))
 		case "/panel/panel/api/inbounds/list":
-			body:=`{"success":true,"obj":[{"id":7,"protocol":"vless","port":443,"enable":true,"settings":"{\"clients\":[`+engineClient+`]}"}]}`;if engineClient==""{body=`{"success":true,"obj":[{"id":7,"protocol":"vless","port":443,"enable":true,"settings":"{\"clients\":[]}"}]}`};_,_=w.Write([]byte(body))
+			clientsJSON:=`[]`;if engineClient!=""{clientsJSON=`[`+engineClient+`]`};settingsJSON,_:=json.Marshal(map[string]json.RawMessage{"clients":json.RawMessage(clientsJSON)});body,_:=json.Marshal(map[string]any{"success":true,"obj":[]any{map[string]any{"id":7,"protocol":"vless","port":443,"enable":true,"settings":string(settingsJSON)}}});_,_=w.Write(body)
 		case "/panel/panel/api/inbounds/addClient":
 			if err:=r.ParseForm();err!=nil{t.Error(err)}
 			if r.Form.Get("id")!="7"||r.Form.Get("protocol")!="vless"{t.Errorf("unexpected add client form: %v",r.Form)}
