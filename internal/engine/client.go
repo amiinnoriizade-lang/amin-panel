@@ -105,11 +105,8 @@ func ensureWireGuardSettings(raw json.RawMessage)(json.RawMessage,error){
 	if settings==nil{settings=map[string]any{}}
 	secret,_:=settings["secretKey"].(string)
 	var private *ecdh.PrivateKey
-	if strings.TrimSpace(secret)==""{var err error;private,err=ecdh.X25519().GenerateKey(rand.Reader);if err!=nil{return nil,err};secret=base64.StdEncoding.EncodeToString(private.Bytes());settings["secretKey"]=secret}
-	if _,ok:=settings["pubKey"];!ok{
-		if private==nil{rawKey,err:=base64.StdEncoding.DecodeString(secret);if err==nil&&len(rawKey)==32{private,err=ecdh.X25519().NewPrivateKey(rawKey);if err!=nil{private=nil}}}
-		if private!=nil{settings["pubKey"]=base64.StdEncoding.EncodeToString(private.PublicKey().Bytes())}
-	}
+	if strings.TrimSpace(secret)==""{var err error;private,err=ecdh.X25519().GenerateKey(rand.Reader);if err!=nil{return nil,err};secret=base64.StdEncoding.EncodeToString(private.Bytes());settings["secretKey"]=secret}else{rawKey,err:=base64.StdEncoding.DecodeString(secret);if err!=nil||len(rawKey)!=32{return nil,errors.New("WireGuard secretKey must be a base64-encoded 32-byte X25519 private key")};private,err=ecdh.X25519().NewPrivateKey(rawKey);if err!=nil{return nil,errors.New("invalid WireGuard X25519 private key")}}
+	derivedPublic:=base64.StdEncoding.EncodeToString(private.PublicKey().Bytes());if supplied,ok:=settings["pubKey"].(string);ok&&supplied!=""&&supplied!=derivedPublic{return nil,errors.New("WireGuard pubKey does not match secretKey")};settings["pubKey"]=derivedPublic
 	if _,ok:=settings["mtu"];!ok{settings["mtu"]=1420};if _,ok:=settings["peers"];!ok{settings["peers"]=[]any{}};if _,ok:=settings["clients"];!ok{settings["clients"]=[]any{}};if _,ok:=settings["clientNetwork"];!ok{settings["clientNetwork"]="10.10.0.0/24"};if _,ok:=settings["userLimit"];!ok{settings["userLimit"]=10};if _,ok:=settings["noKernelTun"];!ok{settings["noKernelTun"]=false}
 	return json.Marshal(settings)
 }
