@@ -31,7 +31,7 @@ func registerShopRoutes(mux *http.ServeMux, db *store.Store, auth *authManager) 
 		writeJSON(w,http.StatusCreated,map[string]any{"orderId":order.ID,"status":order.Status,"planName":order.PlanName,"priceMinor":order.PriceMinor,"currency":order.Currency})
 	})))
 	mux.Handle("GET /api/v1/shop/bot/orders/{id}",shopBotAuth(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		id:=r.PathValue("id");for _,o:=range db.Snapshot().ShopOrders{if o.ID==id{out:=map[string]any{"orderId":o.ID,"status":o.Status,"planName":o.PlanName,"priceMinor":o.PriceMinor,"currency":o.Currency,"error":o.Error,"rejectionReason":o.RejectionReason};if o.Status=="delivered"&&o.SubscriptionToken!=""{out["subscriptionPath"]="/sub/"+o.SubscriptionToken;out["subscriptionUrl"]=shopPublicURL()+"/sub/"+o.SubscriptionToken};writeJSON(w,http.StatusOK,out);return}};writeJSON(w,http.StatusNotFound,response{"error":"order not found"})
+		id:=r.PathValue("id");userID,_:=strconv.ParseInt(r.URL.Query().Get("telegramUserId"),10,64);for _,o:=range db.Snapshot().ShopOrders{if o.ID==id{if userID<=0||o.TelegramUserID!=userID{writeJSON(w,http.StatusNotFound,response{"error":"order not found"});return};out:=map[string]any{"orderId":o.ID,"status":o.Status,"planName":o.PlanName,"priceMinor":o.PriceMinor,"currency":o.Currency,"error":o.Error,"rejectionReason":o.RejectionReason};if o.Status=="delivered"&&o.SubscriptionToken!=""{out["subscriptionPath"]="/sub/"+o.SubscriptionToken;out["subscriptionUrl"]=shopPublicURL()+"/sub/"+o.SubscriptionToken};writeJSON(w,http.StatusOK,out);return}};writeJSON(w,http.StatusNotFound,response{"error":"order not found"})
 	})))
 	mux.Handle("POST /api/v1/shop/bot/orders/{id}/receipt",shopBotAuth(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		id:=r.PathValue("id");var in struct{TelegramUserID int64 `json:"telegramUserId"`;FileID string `json:"fileId"`;Caption string `json:"caption"`}
@@ -42,11 +42,11 @@ func registerShopRoutes(mux *http.ServeMux, db *store.Store, auth *authManager) 
 	mux.Handle("GET /api/v1/shop/plans",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,db.Snapshot().ShopPlans)})))
 	mux.Handle("POST /api/v1/shop/plans",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		var in store.ShopPlan
-		if json.NewDecoder(http.MaxBytesReader(w,r.Body,24<<10)).Decode(&in)!=nil||len(strings.TrimSpace(in.Name))<2||len(in.Name)>80||in.InboundID<=0||in.QuotaBytes<=0||in.DurationDays<=0||in.PriceMinor<0||len(in.Currency)<3||len(in.Currency)>8||!shopProtocolSupported(in.Protocol){writeJSON(w,http.StatusBadRequest,response{"error":"invalid shop plan; only protocols with verified subscription link generation can be sold"});return}
+		if json.NewDecoder(http.MaxBytesReader(w,r.Body,24<<10)).Decode(&in)!=nil||len(strings.TrimSpace(in.Name))<2||len(in.Name)>80||in.InboundID<=0||in.QuotaBytes<=0||in.DurationDays<=0||in.PriceMinor<0||len(in.Currency)<3||len(in.Currency)>8||in.DurationDays>36500||in.QuotaBytes>109951162777600||!shopProtocolSupported(in.Protocol){writeJSON(w,http.StatusBadRequest,response{"error":"invalid shop plan; only protocols with verified subscription link generation can be sold"});return}
 		ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not verify plan inbound"});return}
 		var inbound map[string]any;for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil&&int(numericValue(v["id"]))==in.InboundID{inbound=v;break}}
-		if inbound==nil||strings.ToLower(stringValue(inbound["protocol"]))!=strings.ToLower(in.Protocol){writeJSON(w,http.StatusConflict,response{"error":"plan protocol does not match the selected inbound"});return}
-		in.ID=newID();in.Name=strings.TrimSpace(in.Name);in.Description=strings.TrimSpace(in.Description);in.Protocol=strings.ToLower(in.Protocol);in.Currency=strings.ToUpper(strings.TrimSpace(in.Currency));in.Enabled=true;in.CreatedAt=time.Now().UTC()
+		if inbound==nil||strings.ToLower(stringValue(inbound["protocol"]))!=canonicalShopProtocol(in.Protocol){writeJSON(w,http.StatusConflict,response{"error":"plan protocol does not match the selected inbound"});return}
+		in.ID=newID();in.Name=strings.TrimSpace(in.Name);in.Description=strings.TrimSpace(in.Description);in.Protocol=canonicalShopProtocol(in.Protocol);in.Currency=strings.ToUpper(strings.TrimSpace(in.Currency));in.Enabled=true;in.CreatedAt=time.Now().UTC()
 		if err:=db.Update(func(st *store.State)error{st.ShopPlans=append(st.ShopPlans,in);return nil});err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not save shop plan"});return};writeJSON(w,http.StatusCreated,in)
 	})))
 	mux.Handle("PATCH /api/v1/shop/plans/{id}",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
@@ -70,7 +70,8 @@ func shopBotAuth(next http.Handler)http.Handler{
 		next.ServeHTTP(w,r)
 	})
 }
-func shopProtocolSupported(p string)bool{switch strings.ToLower(p){case "vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria","hysteria2":return true};return false}
+func canonicalShopProtocol(p string)string{p=strings.ToLower(p);if p=="hysteria2"{return "hysteria"};return p}
+func shopProtocolSupported(p string)bool{switch canonicalShopProtocol(p){case "vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria","hysteria2":return true};return false}
 func shopPublicURL()string{
 	raw:=strings.TrimRight(strings.TrimSpace(os.Getenv("AMIN_PANEL_PUBLIC_URL")),"/")
 	u,err:=url.Parse(raw);if err!=nil||u.Scheme!="https"||u.Host==""{return ""}
@@ -79,10 +80,10 @@ func shopPublicURL()string{
 func shopClientSettings(order store.ShopOrder,inbound map[string]any)(map[string]any,string,error){
 	client:=map[string]any{"email":"tg-"+order.ID[:12],"enable":true,"totalGB":order.QuotaBytes,"expiryTime":time.Now().Add(time.Duration(order.DurationDays)*24*time.Hour).UnixMilli(),"limitIp":0}
 	identity:=""
-	switch strings.ToLower(order.Protocol){
+	switch canonicalShopProtocol(order.Protocol){
 	case "vless","vmess","tuic":
 		identity=randomUUIDString();client["id"]=identity
-		if order.Protocol=="tuic"{client["password"]=randomHex(24)}
+		if canonicalShopProtocol(order.Protocol)=="tuic"{client["password"]=randomHex(24)}
 	case "trojan","anytls":
 		identity=randomHex(24);client["password"]=identity
 	case "shadowsocks":
