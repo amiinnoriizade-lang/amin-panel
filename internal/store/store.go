@@ -31,6 +31,43 @@ type Reseller struct {
 	InboundIDs []int `json:"inboundIds"`
 	CreatedAt time.Time `json:"createdAt"`
 }
+type ShopPlan struct {
+	ID string `json:"id"`
+	Name string `json:"name"`
+	Description string `json:"description,omitempty"`
+	InboundID int `json:"inboundId"`
+	Protocol string `json:"protocol"`
+	QuotaBytes int64 `json:"quotaBytes"`
+	DurationDays int64 `json:"durationDays"`
+	PriceMinor int64 `json:"priceMinor"`
+	Currency string `json:"currency"`
+	Enabled bool `json:"enabled"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+type ShopOrder struct {
+	ID string `json:"id"`
+	TelegramUserID int64 `json:"telegramUserId"`
+	TelegramUsername string `json:"telegramUsername,omitempty"`
+	ClientName string `json:"clientName"`
+	PlanID string `json:"planId"`
+	PlanName string `json:"planName"`
+	Protocol string `json:"protocol"`
+	InboundID int `json:"inboundId"`
+	QuotaBytes int64 `json:"quotaBytes"`
+	DurationDays int64 `json:"durationDays"`
+	PriceMinor int64 `json:"priceMinor"`
+	Currency string `json:"currency"`
+	Status string `json:"status"`
+	ReceiptFileID string `json:"receiptFileId,omitempty"`
+	ReceiptCaption string `json:"receiptCaption,omitempty"`
+	ClientIdentity string `json:"clientIdentity,omitempty"`
+	ClientSettings string `json:"clientSettings,omitempty"`
+	SubscriptionToken string `json:"subscriptionToken,omitempty"`
+	Error string `json:"error,omitempty"`
+	RejectionReason string `json:"rejectionReason,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
 type ResellerClient struct {
 	ResellerID string `json:"resellerId"`
 	InboundID int `json:"inboundId"`
@@ -40,7 +77,7 @@ type ResellerClient struct {
 	ConsumedBytes int64 `json:"consumedBytes"`
 	CreatedAt time.Time `json:"createdAt"`
 }
-type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"nodes"`; Inbounds []Inbound `json:"inbounds"`; Clients []Client `json:"clients"`; Subscriptions []Subscription `json:"subscriptions,omitempty"`; Resellers []Reseller `json:"resellers,omitempty"`; ResellerClients []ResellerClient `json:"resellerClients,omitempty"` }
+type State struct { Admin *Admin `json:"admin,omitempty"`; Nodes []Node `json:"nodes"`; Inbounds []Inbound `json:"inbounds"`; Clients []Client `json:"clients"`; Subscriptions []Subscription `json:"subscriptions,omitempty"`; Resellers []Reseller `json:"resellers,omitempty"`; ResellerClients []ResellerClient `json:"resellerClients,omitempty"`; ShopPlans []ShopPlan `json:"shopPlans,omitempty"`; ShopOrders []ShopOrder `json:"shopOrders,omitempty"` }
 
 type Store struct { mu sync.RWMutex; path string; state State }
 
@@ -59,6 +96,8 @@ func Open(path string) (*Store,error) {
 	if s.state.Subscriptions==nil{s.state.Subscriptions=[]Subscription{}}
 	if s.state.Resellers==nil{s.state.Resellers=[]Reseller{}}
 	if s.state.ResellerClients==nil{s.state.ResellerClients=[]ResellerClient{}}
+	if s.state.ShopPlans==nil{s.state.ShopPlans=[]ShopPlan{}}
+	if s.state.ShopOrders==nil{s.state.ShopOrders=[]ShopOrder{}}
 	return s,nil
 }
 
@@ -103,11 +142,15 @@ func cloneState(in State) State {
 	out.Resellers=append([]Reseller(nil),in.Resellers...)
 	for i:=range out.Resellers{out.Resellers[i].InboundIDs=append([]int(nil),in.Resellers[i].InboundIDs...)}
 	out.ResellerClients=append([]ResellerClient(nil),in.ResellerClients...)
+	out.ShopPlans=append([]ShopPlan(nil),in.ShopPlans...)
+	out.ShopOrders=append([]ShopOrder(nil),in.ShopOrders...)
 	if out.Nodes==nil{out.Nodes=[]Node{}}
 	if out.Inbounds==nil{out.Inbounds=[]Inbound{}}
 	if out.Clients==nil{out.Clients=[]Client{}}
 	if out.Subscriptions==nil{out.Subscriptions=[]Subscription{}}
 	if out.Resellers==nil{out.Resellers=[]Reseller{}}
 	if out.ResellerClients==nil{out.ResellerClients=[]ResellerClient{}}
+	if out.ShopPlans==nil{out.ShopPlans=[]ShopPlan{}}
+	if out.ShopOrders==nil{out.ShopOrders=[]ShopOrder{}}
 	return out
 }
