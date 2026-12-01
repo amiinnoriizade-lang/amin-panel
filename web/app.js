@@ -762,6 +762,11 @@ function openForm(kind){
    $("data-form").innerHTML='<label class="field">اینباند<select name="inboundId" required>'+inbounds.map(x=>'<option value="'+x.id+'">'+String(x.remark||("Inbound "+x.id)).replace(/[&<>"]/g,"")+' (#'+x.id+')</option>').join("")+'</select></label>'+clientEditorMarkup(selected.protocol)+'<p class="muted">سهمیه، تاریخ انقضا و محدودیت IP مستقیماً در حساب موتور ثبت می‌شوند.</p>';
    const newPicker=$("data-form").elements.inboundId;newPicker.value=String(selected.id);
    fillClientEditor($("data-form"),selected.protocol,{email:"user-"+randomToken(4),enable:true,totalGB:0,expiryTime:0,limitIp:0});
+   if(role==="reseller"&&resellerInfo){
+    const quotaField=$("data-form").elements.quotaGB;if(quotaField){quotaField.min=String(resellerInfo.minCreateGb||0);quotaField.step="0.1";if(!resellerInfo.unlimited)quotaField.min=String(Math.max(0,resellerInfo.minCreateGb||0));}
+    const quotaLabel=$("data-form").querySelector('[name="quotaGB"]')?.closest("label");if(quotaLabel)quotaLabel.firstChild.textContent=resellerInfo.unlimited?"سهمیه (GB؛ صفر = نامحدود)":"سهمیه (GB؛ محدود به اعتبار نماینده)";
+    if(Number(resellerInfo.daysPerGb)>0){const expiry=$("data-form").elements.expiresAt?.closest("label");if(expiry)expiry.hidden=true;const note=document.createElement("p");note.className="muted";note.textContent="مدت حساب به‌صورت اجباری محاسبه می‌شود: هر GB برابر "+resellerInfo.daysPerGb+" روز. تاریخ انقضا توسط سامانه تعیین خواهد شد.";const grid=$("data-form").querySelector(".form-grid");if(grid)grid.after(note);const q=$("data-form").elements.quotaGB;if(q)q.addEventListener("input",()=>{note.textContent="مدت حساب: "+((Number(q.value)||0)*resellerInfo.daysPerGb).toFixed(1)+" روز"});}
+   }
    const mode=clientMode(selected.protocol);
    if(mode==="password")$("data-form").elements.password.value=randomToken(24);
    else if(mode==="auth")$("data-form").elements.auth.value=randomToken(24);
