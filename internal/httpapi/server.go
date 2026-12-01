@@ -51,7 +51,46 @@ func New() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
 	mux.HandleFunc("POST /api/v1/auth/login",auth.login)
 	mux.HandleFunc("POST /api/v1/auth/logout",auth.logout)
-		mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		mux.Handle("/api/v1/resellers",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 switch r.Method{
+	 case http.MethodGet:
+	  rows:=make([]map[string]any,0);for _,v:=range db.Snapshot().Resellers{rows=append(rows,resellerPublicView(v))};writeJSON(w,http.StatusOK,rows)
+	 case http.MethodPost:
+	  var in struct{Username string `json:"username"`;Password string `json:"password"`;Nickname string `json:"nickname"`;Enable bool `json:"enable"`;Unlimited bool `json:"unlimited"`;AllowanceBytes int64 `json:"allowanceBytes"`;DaysPerGB int64 `json:"daysPerGb"`;MinCreateGB int64 `json:"minCreateGb"`;MinAddGB int64 `json:"minAddGb"`;AllowExternalProxy bool `json:"allowExternalProxy"`;InboundIDs []int `json:"inboundIds"`}
+	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,32<<10)).Decode(&in)!=nil||len(strings.TrimSpace(in.Username))<3||len(in.Username)>64||len(in.Password)<12||len(in.Password)>256||in.AllowanceBytes<0||in.DaysPerGB<0||in.MinCreateGB<0||in.MinAddGB<0{writeJSON(w,http.StatusBadRequest,response{"error":"invalid reseller profile or credentials"});return}
+	  snapshot:=db.Snapshot();for _,v:=range snapshot.Resellers{if strings.EqualFold(v.Username,in.Username){writeJSON(w,http.StatusConflict,response{"error":"reseller username already exists"});return}};if snapshot.Admin!=nil&&strings.EqualFold(snapshot.Admin.Username,in.Username){writeJSON(w,http.StatusConflict,response{"error":"username is already used by the administrator"});return}
+	  ids,err:=validateResellerInboundIDs(in.InboundIDs);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":err.Error()});return}
+	  salt:=randomHex(16);hash:=hex.EncodeToString(pbkdf2([]byte(in.Password),[]byte(salt),210000))
+	  v:=store.Reseller{ID:newID(),Username:strings.TrimSpace(in.Username),Salt:salt,PasswordHash:hash,Nickname:strings.TrimSpace(in.Nickname),Enable:in.Enable,Unlimited:in.Unlimited,AllowanceBytes:in.AllowanceBytes,DaysPerGB:in.DaysPerGB,MinCreateGB:in.MinCreateGB,MinAddGB:in.MinAddGB,AllowExternalProxy:in.AllowExternalProxy,InboundIDs:ids,CreatedAt:time.Now().UTC()}
+	  if err:=db.Update(func(st *store.State)error{for _,old:=range st.Resellers{if strings.EqualFold(old.Username,v.Username){return errors.New("reseller username already exists")}};st.Resellers=append(st.Resellers,v);return nil});err!=nil{writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
+	  writeJSON(w,http.StatusCreated,resellerPublicView(v))
+	 default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+	 }
+	})))
+	mux.Handle("/api/v1/resellers/",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 parts:=strings.Split(strings.TrimPrefix(r.URL.Path,"/api/v1/resellers/"),"/");if len(parts)<1||parts[0]==""{writeJSON(w,http.StatusBadRequest,response{"error":"invalid reseller id"});return}
+	 id:=parts[0]
+	 if len(parts)==2&&parts[1]=="recharge"{
+	  if r.Method!=http.MethodPost{writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"});return}
+	  var in struct{DeltaBytes int64 `json:"deltaBytes"`};if json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&in)!=nil||in.DeltaBytes==0{writeJSON(w,http.StatusBadRequest,response{"error":"recharge delta must be non-zero bytes"});return}
+	  var updated store.Reseller;err:=db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID!=id{continue};if in.DeltaBytes>0&&st.Resellers[i].AllowanceBytes>int64(^uint64(0)>>1)-in.DeltaBytes{return errors.New("allowance overflow")};next:=st.Resellers[i].AllowanceBytes+in.DeltaBytes;if next<st.Resellers[i].SpentBytes{next=st.Resellers[i].SpentBytes};if next<0{next=0};st.Resellers[i].AllowanceBytes=next;updated=st.Resellers[i];return nil};return os.ErrNotExist});if err!=nil{status:=http.StatusBadRequest;if errors.Is(err,os.ErrNotExist){status=http.StatusNotFound};writeJSON(w,status,response{"error":err.Error()});return};writeJSON(w,http.StatusOK,resellerPublicView(updated));return
+	 }
+	 if len(parts)!=1{writeJSON(w,http.StatusBadRequest,response{"error":"invalid reseller route"});return}
+	 switch r.Method{
+	 case http.MethodPatch:
+	  var in struct{Password string `json:"password"`;Nickname string `json:"nickname"`;Enable *bool `json:"enable"`;Unlimited *bool `json:"unlimited"`;AllowanceBytes *int64 `json:"allowanceBytes"`;DaysPerGB *int64 `json:"daysPerGb"`;MinCreateGB *int64 `json:"minCreateGb"`;MinAddGB *int64 `json:"minAddGb"`;AllowExternalProxy *bool `json:"allowExternalProxy"`;InboundIDs *[]int `json:"inboundIds"`}
+	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,32<<10)).Decode(&in)!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"invalid reseller update"});return}
+	  var ids []int;var err error;if in.InboundIDs!=nil{ids,err=validateResellerInboundIDs(*in.InboundIDs);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":err.Error()});return}}
+	  var updated store.Reseller;err=db.Update(func(st *store.State)error{for i:=range st.Resellers{v:=&st.Resellers[i];if v.ID!=id{continue};if in.Password!=""{if len(in.Password)<12||len(in.Password)>256{return errors.New("password must be 12-256 characters")};v.Salt=randomHex(16);v.PasswordHash=hex.EncodeToString(pbkdf2([]byte(in.Password),[]byte(v.Salt),210000))};if in.Nickname!=""{v.Nickname=strings.TrimSpace(in.Nickname)};if in.Enable!=nil{v.Enable=*in.Enable};if in.Unlimited!=nil{v.Unlimited=*in.Unlimited};if in.AllowanceBytes!=nil{if *in.AllowanceBytes<0{return errors.New("allowance cannot be negative")};v.AllowanceBytes=*in.AllowanceBytes};if in.DaysPerGB!=nil{if *in.DaysPerGB<0{return errors.New("days per GB cannot be negative")};v.DaysPerGB=*in.DaysPerGB};if in.MinCreateGB!=nil{if *in.MinCreateGB<0{return errors.New("minimum create GB cannot be negative")};v.MinCreateGB=*in.MinCreateGB};if in.MinAddGB!=nil{if *in.MinAddGB<0{return errors.New("minimum add GB cannot be negative")};v.MinAddGB=*in.MinAddGB};if in.AllowExternalProxy!=nil{v.AllowExternalProxy=*in.AllowExternalProxy};if in.InboundIDs!=nil{v.InboundIDs=append([]int(nil),ids...)};updated=*v;return nil};return os.ErrNotExist});if err!=nil{status:=http.StatusBadRequest;if errors.Is(err,os.ErrNotExist){status=http.StatusNotFound};writeJSON(w,status,response{"error":err.Error()});return};writeJSON(w,http.StatusOK,resellerPublicView(updated))
+	 case http.MethodDelete:
+	  err:=db.Update(func(st *store.State)error{for _,owned:=range st.ResellerClients{if owned.ResellerID==id{return errors.New("reseller still owns VPN clients; delete or transfer them first")}};for i,v:=range st.Resellers{if v.ID==id{st.Resellers=append(st.Resellers[:i],st.Resellers[i+1:]...);return nil}};return os.ErrNotExist});if err!=nil{status:=http.StatusConflict;if errors.Is(err,os.ErrNotExist){status=http.StatusNotFound};writeJSON(w,status,response{"error":err.Error()});return};writeJSON(w,http.StatusOK,response{"deleted":true})
+	 default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
+	 }
+	})))
+	mux.HandleFunc("GET /api/v1/resellers/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	 ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not list VPN inbounds"});return};out:=make([]map[string]any,0,len(rows));for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil{out=append(out,map[string]any{"id":numericValue(v["id"]),"name":v["remark"],"protocol":v["protocol"],"port":v["port"]})}};writeJSON(w,http.StatusOK,out)
+	})))
+	mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 switch r.Method{
 	 case http.MethodGet:
 	  snapshot:=db.Snapshot();rows:=make([]map[string]any,0,len(snapshot.Subscriptions))
@@ -406,4 +445,15 @@ func renderLiveSubscription(inbound,client map[string]any,requestHost string)(st
 func objectValue(value any)map[string]any{
 	switch v:=value.(type){case map[string]any:return v;case string:out:=map[string]any{};_ = json.Unmarshal([]byte(v),&out);return out;case json.RawMessage:out:=map[string]any{};_ = json.Unmarshal(v,&out);return out}
 	return map[string]any{}
+}
+
+func resellerPublicView(v store.Reseller)map[string]any{
+	available:=int64(0);if v.Unlimited{available=-1}else if v.AllowanceBytes>v.SpentBytes{available=v.AllowanceBytes-v.SpentBytes}
+	return map[string]any{"id":v.ID,"username":v.Username,"nickname":v.Nickname,"enable":v.Enable,"unlimited":v.Unlimited,"allowanceBytes":v.AllowanceBytes,"spentBytes":v.SpentBytes,"availableBytes":available,"daysPerGb":v.DaysPerGB,"minCreateGb":v.MinCreateGB,"minAddGb":v.MinAddGB,"allowExternalProxy":v.AllowExternalProxy,"inboundIds":v.InboundIDs,"createdAt":v.CreatedAt}
+}
+func validateResellerInboundIDs(ids []int)([]int,error){
+	if len(ids)==0{return []int{},nil}
+	ec,err:=engine.FromEnv();if err!=nil{return nil,errors.New("VPN engine is required to validate assigned inbounds")};rows,err:=ec.ListInbounds();if err!=nil{return nil,errors.New("could not verify assigned inbounds")}
+	available:=map[int]bool{};for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil{available[int(numericValue(v["id"]))]=true}}
+	seen:=map[int]bool{};out:=make([]int,0,len(ids));for _,id:=range ids{if id<=0||!available[id]{return nil,errors.New("an assigned inbound does not exist")};if !seen[id]{seen[id]=true;out=append(out,id)}};return out,nil
 }
