@@ -53,6 +53,12 @@ jobs:
           ENGINE_SHA="$(git -C engine/amin-vpn-engine rev-parse HEAD)"
           echo "Pinned AminUI engine source: $ENGINE_SHA"
           test "$ENGINE_SHA" = "de0919d5716198b28268e2c82fee3d8b85db0040"
+      - name: Test pinned AminUI protocol defaults and TLS certificate requirements
+        working-directory: engine
+        env:
+          CGO_ENABLED: 1
+        run: |
+          go test ./web/service -run 'TestMinimalApiCreatePerProtocol|TestMinimalApiCreateRequiresCertificateForTlsProtocols' -count=1
       - name: Add verified mirror fallback for PPTPD source archive
         working-directory: engine/amin-vpn-engine
         run: |
