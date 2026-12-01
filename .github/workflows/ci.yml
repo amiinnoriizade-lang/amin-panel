@@ -14,5 +14,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
+      - run: node --check web/app.js
+      - run: python3 web/test_ui_contract.py
       - run: go test ./...
       - run: go build ./cmd/amin-panel
