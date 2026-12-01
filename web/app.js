@@ -815,7 +815,7 @@ function openForm(kind){
   const applyProtocol=protocol=>{
    const name=form.elements.name?.value||"",port=form.elements.port?.value||"",listen=form.elements.listen?.value||"";
    form.innerHTML=inboundProtocolFields(protocol)+'<button class="primary" type="submit">ساخت اینباند واقعی</button>';
-   form.elements.protocol.value=protocol;form.elements.name.value=name;form.elements.port.value=port||({l2tp:1701,openvpn:1194}[protocol]||"");form.elements.listen.value=listen;
+   form.elements.protocol.value=protocol;form.elements.name.value=name;const defaultPorts={vless:443,vmess:443,trojan:443,shadowsocks:8388,anytls:443,tuic:443,hysteria:443,hysteria2:443,naive:443,wireguard:51820,l2tp:1701,"l2tp-raw":1701,pptp:1723,openvpn:1194,openconnect:443,sstp:443,ikev2:500,"wg-c":51820,amneziawg:51820,gre:15547,mtproto:443,ssh:22};form.elements.port.value=port||String(defaultPorts[protocol]||443);form.elements.listen.value=listen;
    const d=inboundDefaults(protocol);
    if(form.elements.settings)form.elements.settings.value=JSON.stringify(d.settings,null,2);
    if(form.elements.ipsecPsk)form.elements.ipsecPsk.value=d.settings.ipsecPsk||randomToken(24);
