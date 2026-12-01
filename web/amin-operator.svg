@@ -1,1 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 620" role="img" aria-labelledby="t d"><title id="t">AMIN cyber operator</title><desc id="d">Original stylized cyberpunk network operator illustration in neon armor.</desc><defs><linearGradient id="coat" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#142d50"/><stop offset=".48" stop-color="#101528"/><stop offset="1" stop-color="#251044"/></linearGradient><linearGradient id="edge"><stop stop-color="#29eaff"/><stop offset=".5" stop-color="#8d6aff"/><stop offset="1" stop-color="#ff4db8"/></linearGradient><linearGradient id="skin" x1="0" x2="1"><stop stop-color="#b66d61"/><stop offset="1" stop-color="#f0b18a"/></linearGradient><filter id="glow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><ellipse cx="270" cy="570" rx="190" ry="25" fill="#00dfff" opacity=".14"/><path d="M66 590Q76 432 154 380L213 344 323 345 394 394Q455 463 463 590Z" fill="url(#coat)" stroke="#4deaff" stroke-width="3"/><path d="M154 390L220 465 267 412 323 465 394 390" fill="#101c36" stroke="#8e6dff" stroke-width="3"/><path d="M218 344L216 414 267 466 320 414 318 343" fill="#172642" stroke="#31dff5" stroke-width="3"/><path d="M224 333L220 382 267 420 315 382 310 330" fill="url(#skin)"/><path d="M157 197Q151 73 269 59Q384 67 376 210L353 292Q329 360 268 369Q204 355 178 289Z" fill="#10172b" stroke="url(#edge)" stroke-width="5"/><path d="M172 193Q161 93 267 78Q354 80 361 174L337 151 309 126 271 143 224 129 192 164Z" fill="#12172a" stroke="#26dff8" stroke-width="3"/><path d="M183 203Q210 171 250 189L260 217 238 233 190 225Z" fill="#111a30" stroke="#35e7ff" stroke-width="3"/><path d="M278 190Q321 169 350 202L340 228 294 235 274 216Z" fill="#111a30" stroke="#ad73ff" stroke-width="3"/><path d="M203 220L246 218M286 218L331 217" stroke="#50eaff" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/><path d="M257 224L248 265 270 274" fill="none" stroke="#d88d7b" stroke-width="5" stroke-linecap="round"/><path d="M225 298Q269 322 309 296" fill="none" stroke="#e99b83" stroke-width="5" stroke-linecap="round"/><path d="M159 205L119 249 141 311 181 296M365 203L408 249 390 311 352 294" fill="#121b31" stroke="#9e70ff" stroke-width="5"/><path d="M126 249L95 272 117 333 158 321M399 250L430 273 409 333 369 321" fill="#162844" stroke="#31e7ff" stroke-width="4"/><path d="M85 590L102 470 163 421 210 475 267 540 325 475 373 421 432 470 450 590" fill="none" stroke="url(#edge)" stroke-width="5"/><path d="M116 470L174 442 218 496 267 552 316 496 360 442 418 470" fill="none" stroke="#34dff7" stroke-width="2" opacity=".8"/><path d="M268 422L268 580M195 487L162 570M340 487L374 570" stroke="#8c6bff" stroke-width="3"/><path d="M220 477L267 511 315 477" fill="none" stroke="#ff5ab9" stroke-width="4"/><circle cx="267" cy="540" r="13" fill="#08101f" stroke="#40eaff" stroke-width="4" filter="url(#glow)"/><path d="M100 388L65 415M432 387L467 414M100 356L72 365M430 354L461 365" stroke="#36e9ff" stroke-width="3" opacity=".7"/><path d="M55 170L91 170 110 145M425 125L462 125 480 99M40 315L76 315M450 310L486 310" fill="none" stroke="url(#edge)" stroke-width="3"/><circle cx="92" cy="170" r="5" fill="#36e9ff"/><circle cx="462" cy="125" r="5" fill="#ff5ab9"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 620" role="img" aria-labelledby="title desc">
+<title id="title">AMIN cyber operator</title><desc id="desc">Stylized anime-inspired male cyber operator with reflective sunglasses and neon electric jacket.</desc>
+<defs>
+ <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07142d"/><stop offset=".42" stop-color="#123b67"/><stop offset=".72" stop-color="#321c5c"/><stop offset="1" stop-color="#080d20"/></linearGradient>
+ <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8c5a5"/><stop offset=".55" stop-color="#d88f7d"/><stop offset="1" stop-color="#874f61"/></linearGradient>
+ <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102c50"/><stop offset=".5" stop-color="#080e22"/><stop offset="1" stop-color="#26113f"/></linearGradient>
+ <linearGradient id="edge"><stop stop-color="#26eaff"/><stop offset=".5" stop-color="#766cff"/><stop offset="1" stop-color="#ff4db8"/></linearGradient>
+ <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#08152d"/><stop offset=".4" stop-color="#176a9b"/><stop offset=".65" stop-color="#071326"/><stop offset="1" stop-color="#9b4fba"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<ellipse cx="268" cy="585" rx="200" ry="22" fill="#13dfff" opacity=".16"/>
+<path d="M48 620Q62 478 122 421Q168 378 218 366L322 366Q384 388 422 447Q464 505 476 620Z" fill="url(#coat)" stroke="url(#edge)" stroke-width="4"/>
+<path d="M135 420L211 472 264 420 323 472 390 414" fill="#101d37" stroke="#1bdff6" stroke-width="3"/>
+<path d="M210 371L211 430 264 472 319 429 318 366" fill="url(#skin)"/>
+<path d="M206 435L264 481 323 435 372 620 156 620Z" fill="#0b152d" stroke="#795dff" stroke-width="3"/>
+<path d="M264 482V610M211 490L180 602M319 490L351 602" stroke="url(#edge)" stroke-width="4" opacity=".8"/>
+<path d="M135 451L82 506 116 620M392 447L450 506 420 620" fill="none" stroke="#27e5ff" stroke-width="8" opacity=".65"/>
+<path d="M170 112Q180 42 277 42Q382 45 390 145L369 278Q344 360 270 372Q196 355 167 281Z" fill="url(#skin)" stroke="#d58e9b" stroke-width="2"/>
+<path d="M159 192Q129 91 206 42Q254 8 324 29Q397 52 405 139L390 193 366 142 336 110 299 133 260 107 225 145 190 176 179 226Z" fill="url(#hair)" stroke="url(#edge)" stroke-width="4"/>
+<path d="M178 130Q195 56 270 48Q336 42 381 105L354 97 322 77 284 105 249 83 216 122Z" fill="#081329" stroke="#26ddfa" stroke-width="3"/>
+<path d="M175 199Q214 169 256 187L264 227Q229 244 183 228Z" fill="url(#lens)" stroke="#25eaff" stroke-width="5"/>
+<path d="M278 187Q331 163 377 198L366 232Q323 246 278 226Z" fill="url(#lens)" stroke="#b16aff" stroke-width="5"/>
+<path d="M255 207Q266 197 280 207" fill="none" stroke="#e9b18f" stroke-width="7"/>
+<path d="M188 202L245 191M291 193L357 199" stroke="#a9f7ff" stroke-width="4" opacity=".8"/>
+<path d="M218 257Q239 269 255 258M292 258Q310 267 330 253" fill="none" stroke="#8c5361" stroke-width="4" stroke-linecap="round"/>
+<path d="M264 227L253 280 272 286" fill="none" stroke="#a65e67" stroke-width="4" stroke-linecap="round"/>
+<path d="M226 319Q270 342 315 316" fill="none" stroke="#793f59" stroke-width="5" stroke-linecap="round"/>
+<path d="M166 204L128 243 145 309 181 291M384 204L418 245 397 310 361 290" fill="#0b1730" stroke="url(#edge)" stroke-width="5"/>
+<path d="M119 255L86 291 115 358 157 334M426 255L458 291 429 358 388 334" fill="#122849" stroke="#29eaff" stroke-width="4"/>
+<path d="M88 508L155 447 208 493 264 551 322 493 375 447 447 508" fill="none" stroke="url(#edge)" stroke-width="5"/>
+<path d="M104 527L162 482 211 525 264 578 318 525 369 482 432 527" fill="none" stroke="#27e8ff" stroke-width="2" opacity=".8"/>
+<path d="M205 469L264 511 323 469" fill="none" stroke="#ff55bd" stroke-width="5"/>
+<circle cx="264" cy="550" r="14" fill="#071225" stroke="#2ceaff" stroke-width="4" filter="url(#glow)"/>
+<path d="M85 183L48 183 28 153M429 153L465 153 486 120M45 373L81 373M439 373L475 373" fill="none" stroke="url(#edge)" stroke-width="4"/>
+<circle cx="48" cy="183" r="6" fill="#28eaff"/><circle cx="465" cy="153" r="6" fill="#ff55bd"/>
+<path d="M178 166L195 132 223 116M338 112L369 132 383 166" fill="none" stroke="#25eaff" stroke-width="3" opacity=".75"/>
+</svg>
