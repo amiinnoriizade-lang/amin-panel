@@ -571,7 +571,12 @@ func handleResellerCreateClient(w http.ResponseWriter,r *http.Request,db *store.
 	if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"could not reserve reseller balance: "+err.Error()});return}
 	encoded,err:=json.Marshal(settings);if err!=nil{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==profile.ID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes}};st.ResellerClients=removeResellerClient(st.ResellerClients,owner.ResellerID,owner.InboundID,owner.Identity);return nil});writeJSON(w,http.StatusBadRequest,response{"error":"could not encode client settings"});return}
 	out,err:=ec.AddClient(in.InboundID,encoded)
-	if err!=nil{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==profile.ID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};filtered:=st.ResellerClients[:0];for _,v:=range st.ResellerClients{if !(v.ResellerID==owner.ResellerID&&v.InboundID==owner.InboundID&&v.Identity==owner.Identity){filtered=append(filtered,v)}};st.ResellerClients=filtered;return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client creation: "+err.Error()});return}
+	if err!=nil{
+		_,liveClient,checkErr:=findSubscriptionClient(ec,in.InboundID,identity)
+		if checkErr!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"VPN client creation outcome is uncertain; reserved reseller balance was retained for reconciliation"});return}
+		if liveClient==nil{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==profile.ID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};st.ResellerClients=removeResellerClient(st.ResellerClients,owner.ResellerID,owner.InboundID,owner.Identity);return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client creation: "+err.Error()});return}
+		out,_=json.Marshal(map[string]any{"success":true,"reconciled":true})
+	}
 	w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusCreated);_,_=w.Write(out)
 }
 func containsInt(values []int,want int)bool{for _,v:=range values{if v==want{return true}};return false}
