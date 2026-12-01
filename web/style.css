@@ -628,8 +628,9 @@ body{background:radial-gradient(ellipse at 12% 8%,#102d5844,transparent 34%),rad
 .protocol-detail{transition:transform .2s,border-color .2s,box-shadow .2s}.protocol-detail:hover{transform:translateY(-3px);box-shadow:0 10px 24px #0008,0 0 18px #36edff22}
 footer{color:#91a9ca}
 @media(min-width:901px){
- .hero{grid-template-columns:minmax(0,1fr) 260px 230px;min-height:250px}
- .hero-character{grid-column:2;grid-row:1}
+ .hero{direction:ltr;grid-template-columns:minmax(210px,260px) minmax(0,1fr) minmax(220px,260px);min-height:250px}
+ .hero-character{grid-column:1;grid-row:1}
+ .hero-copy{grid-column:2;grid-row:1}
  .hero-location{grid-column:3;grid-row:1}
 }
 @media(max-width:900px){
