@@ -2,26 +2,62 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080b16"><title>AMIN PANEL</title>
+<meta name="theme-color" content="#070914"><title>AMIN PANEL · Neon Command Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="lightning lightning-one"></div><div class="lightning lightning-two"></div>
-<div id="auth" class="auth-screen"><div class="auth-card"><div class="logo-mark">A</div><p class="eyebrow">NEXT-GEN NETWORK CONTROL</p><h1>AMIN <span>PANEL</span></h1><p id="auth-caption" class="muted">ورود به مرکز مدیریت شبکه</p><form id="auth-form"><label>نام کاربری<input id="username" autocomplete="username" required minlength="3"></label><label>رمز عبور<input id="password" type="password" autocomplete="current-password" required minlength="12"></label><button class="primary" id="auth-submit">ورود امن</button><p id="auth-error" class="error"></p></form><small>اتصال امن · کنترل متمرکز سرورها</small></div></div>
+<div class="ambient ambient-cyan"></div><div class="ambient ambient-violet"></div><div class="ambient ambient-pink"></div>
+<div id="auth" class="auth-screen"><div class="auth-card"><div class="auth-emblem">A<span>✦</span></div><p class="eyebrow">NEON ELECTRIC NETWORK</p><h1>AMIN <span>PANEL</span></h1><p id="auth-caption" class="muted">ورود به مرکز فرماندهی شبکه</p><form id="auth-form"><label>نام کاربری<input id="username" autocomplete="username" required minlength="3"></label><label>رمز عبور<input id="password" type="password" autocomplete="current-password" required minlength="12"></label><button class="primary" id="auth-submit">ورود امن</button><p id="auth-error" class="error"></p></form><small>اتصال امن · کنترل متمرکز زیرساخت</small></div></div>
 <div id="app" class="app hidden">
-<aside class="sidebar"><div class="brand"><div class="logo-mark small">A</div><div><b>AMIN <span>PANEL</span></b><small>NETWORK CONTROL</small></div></div>
-<div class="side-label">مدیریت</div><button class="nav active" data-page="overview"><i>◈</i> نمای کلی</button><button class="nav" data-page="nodes"><i>⌘</i> سرورها و نودها</button><button class="nav" data-page="inbounds"><i>⇄</i> اینباندها</button><button class="nav" data-page="clients"><i>♙</i> کاربران</button>
-<div class="side-label">سیستم</div><button class="nav" data-page="protocols"><i>⌁</i> پروتکل‌ها</button><div class="sidebar-bottom"><span class="pulse"></span><span>هسته پنل فعال است</span><button id="logout">خروج</button></div></aside>
-<main class="main"><header class="topbar"><div><span class="crumb">AMIN PANEL</span><b id="page-title">نمای کلی</b></div><div class="top-actions"><span class="version">نسخه 0.2.0</span><span class="admin-chip" id="admin-name">مدیر</span></div></header>
-<section class="content">
-<div class="welcome"><div><p class="eyebrow">CONTROL YOUR NETWORK</p><h1>شبکه‌ات را <span>هوشمندانه</span> مدیریت کن.</h1><p>مدیریت یکپارچه نودها، سرویس‌ها و دسترسی کاربران در یک محیط مستقل.</p></div><div class="electric-orb"><div>AMIN<small>CORE</small></div></div></div>
-<div class="stats"><article class="stat cyan"><span>نودهای ثبت‌شده</span><strong id="node-count">۰</strong><small>سرورهای متصل و قابل مدیریت</small></article><article class="stat violet"><span>اینباندها</span><strong id="inbound-count">۰</strong><small>سرویس‌های تعریف‌شده</small></article><article class="stat pink"><span>کاربران</span><strong id="client-count">۰</strong><small>حساب‌های ثبت‌شده</small></article><article class="stat green"><span>آداپتورهای فعال</span><strong>۰</strong><small>تا زمان تست واقعی پروتکل‌ها</small></article></div>
-<div class="page-head"><div><p class="eyebrow">MANAGEMENT CONSOLE</p><h2 id="section-title">مدیریت شبکه</h2></div><button id="add-action" class="primary">＋ افزودن نود</button></div>
-<div id="notice" class="notice"><b>وضعیت توسعه:</b> هسته مستقل و احراز هویت اولیه فعال است. عملیات ایجاد اینباند در این نسخه فقط اطلاعات مدیریتی را ثبت می‌کند؛ تا زمان نصب و تست آداپتور واقعی، هیچ سرویس VPN ساخته یا فعال نمی‌شود.</div>
-<div id="view" class="table-wrap"></div>
-<div id="protocol-grid" class="protocol-grid hidden"></div>
-</section><footer>AMIN PANEL <span>طراحی و توسعه مستقل · Neon Electric Interface</span></footer></main>
-</div>
+<aside class="sidebar">
+ <div class="brand"><div class="brand-mark">A<span>✦</span></div><div><b>AMIN <em>PANEL</em></b><small>NEON COMMAND CENTER</small></div></div>
+ <div class="side-label">مرکز فرماندهی</div>
+ <button class="nav active" data-page="overview"><i>⌂</i> داشبورد</button>
+ <button class="nav" data-page="nodes"><i>⌘</i> سرورها و نودها</button>
+ <button class="nav" data-page="inbounds"><i>⇄</i> اینباندها</button>
+ <button class="nav" data-page="clients"><i>♙</i> کاربران</button>
+ <div class="side-label">مدیریت سرویس</div>
+ <button class="nav" data-page="subscriptions"><i>◉</i> اشتراک‌ها</button>
+ <button class="nav" data-page="protocols"><i>⌁</i> کاتالوگ پروتکل‌ها</button>
+ <div class="sidebar-bottom"><span class="pulse"></span><span>وضعیت هسته</span><b id="engine-state">در حال بررسی</b><button id="logout">خروج</button></div>
+</aside>
+<main class="main">
+ <header class="topbar"><div><span class="crumb">AMIN / CONTROL CENTER</span><b id="page-title">داشبورد فرماندهی</b></div><div class="top-actions"><span class="live-pill"><i></i> LIVE SYSTEM</span><span class="admin-chip" id="admin-name">مدیر</span></div></header>
+ <section class="content">
+  <section id="overview-hero" class="hero">
+   <div class="hero-copy"><p class="eyebrow">WELCOME TO YOUR NETWORK</p><h1>فرماندهی شبکه،<br><span>بدون محدودیت.</span></h1><p>تمام نودها، کاربران و سرویس‌های خود را از یک مرکز هوشمند مدیریت کن.</p><div class="hero-actions"><button class="primary" data-jump="nodes">مدیریت سرورها <b>←</b></button><span class="secure-note"><i>◆</i> هسته مستقل AMIN</span></div></div>
+   <div class="hero-operator"><div class="operator-halo"></div><img src="/amin-operator.svg" alt="تصویر اپراتور سایبر AMIN"><div class="operator-tag"><i></i><span>AMIN CORE</span><b>ONLINE</b></div></div>
+   <div class="hero-rings"></div>
+  </section>
+  <section class="stats">
+   <article class="stat cyan"><div class="stat-icon">⌘</div><span>نودهای ثبت‌شده</span><strong id="node-count">—</strong><small>سرورهای تحت مدیریت</small><i class="stat-glow"></i></article>
+   <article class="stat violet"><div class="stat-icon">⇄</div><span>اینباندها</span><strong id="inbound-count">—</strong><small>سرویس‌های تعریف‌شده</small><i class="stat-glow"></i></article>
+   <article class="stat pink"><div class="stat-icon">♙</div><span>کاربران</span><strong id="client-count">—</strong><small>حساب‌های ثبت‌شده</small><i class="stat-glow"></i></article>
+   <article class="stat green"><div class="stat-icon">◉</div><span>اشتراک‌ها</span><strong id="subscription-count">—</strong><small>اشتراک‌های ثبت‌شده</small><i class="stat-glow"></i></article>
+  </section>
+  <section class="dashboard-grid">
+   <article class="panel map-panel"><div class="panel-head"><div><span class="eyebrow">GLOBAL NETWORK</span><h2>نقشه ارتباطات جهانی</h2></div><span class="panel-live"><i></i> نمای شماتیک</span></div><div class="map-stage"><img src="/world-map.svg" alt="نقشه شماتیک جهان با مسیرهای شبکه"><div class="map-pin pin-eu"><i></i><span>EUROPE</span></div><div class="map-pin pin-as"><i></i><span>ASIA</span></div><div class="map-pin pin-us"><i></i><span>AMERICA</span></div><div class="map-foot"><span>GLOBAL ROUTING</span><b>نمایش مسیرها پس از اتصال نودها</b></div></div></article>
+   <article class="panel location-panel"><div class="panel-head"><div><span class="eyebrow">SERVER SPOTLIGHT</span><h2>موقعیت سرور منتخب</h2></div><span class="location-flag">🌐</span></div><div class="location-art"><div class="city-orbit">✦</div><div class="city-name">SERVER<br><b>LOCATION</b></div></div><div class="location-meta"><div><small>کشور / شهر</small><b id="featured-location">پس از ثبت نود نمایش داده می‌شود</b></div><span class="location-status"><i></i> NODE INFO</span></div></article>
+   <article class="panel traffic-panel"><div class="panel-head"><div><span class="eyebrow">LIVE BANDWIDTH</span><h2>ترافیک شبکه</h2></div><span class="panel-live"><i></i> منتظر داده</span></div><div class="traffic-values"><div><small>دریافت</small><b id="traffic-down">— <small>Mbps</small></b></div><div><small>ارسال</small><b id="traffic-up">— <small>Mbps</small></b></div></div><svg class="traffic-chart" viewBox="0 0 640 150" preserveAspectRatio="none" aria-label="نمودار ترافیک"><defs><linearGradient id="areaCyan" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#20e7ff" stop-opacity=".28"/><stop offset="1" stop-color="#20e7ff" stop-opacity="0"/></linearGradient></defs><path class="chart-grid" d="M0 25H640 M0 65H640 M0 105H640 M0 145H640"/><path class="chart-area" d="M0 112 C45 105 50 80 95 92 S160 120 205 72 S270 88 315 62 S375 82 420 47 S480 74 525 38 S590 52 640 18 L640 150 L0 150Z"/><path class="chart-line" d="M0 112 C45 105 50 80 95 92 S160 120 205 72 S270 88 315 62 S375 82 420 47 S480 74 525 38 S590 52 640 18"/></svg><div class="chart-foot"><span>نمودار نمایشی؛ داده زنده پس از اتصال مانیتورینگ</span><b>RX / TX</b></div></article>
+   <article class="panel resources-panel"><div class="panel-head"><div><span class="eyebrow">SYSTEM TELEMETRY</span><h2>وضعیت منابع سرور</h2></div><span class="panel-live"><i></i> API</span></div><div class="resource"><div class="resource-top"><span>پردازنده CPU</span><b id="cpu-value">—</b></div><div class="meter"><i id="cpu-meter"></i></div></div><div class="resource"><div class="resource-top"><span>حافظه RAM</span><b id="ram-value">—</b></div><div class="meter purple"><i id="ram-meter"></i></div></div><div class="resource"><div class="resource-top"><span>فضای دیسک</span><b id="disk-value">—</b></div><div class="meter pink-meter"><i id="disk-meter"></i></div></div><p class="resource-note">مقادیر فقط در صورت دریافت از API مانیتورینگ نمایش داده می‌شوند.</p></article>
+   <article class="panel recent-panel"><div class="panel-head"><div><span class="eyebrow">NETWORK ACTIVITY</span><h2>اتصالات و کاربران اخیر</h2></div><button class="text-action" data-jump="clients">مشاهده کاربران ←</button></div><div id="recent-list" class="recent-list"><div class="empty-state">هنوز داده اتصال معتبری دریافت نشده است.</div></div></article>
+  </section>
+  <section class="page-head"><div><span class="eyebrow">MANAGEMENT WORKSPACE</span><h2 id="section-title">مدیریت شبکه</h2></div><button id="add-action" class="primary">＋ افزودن نود</button></section>
+  <div id="notice" class="notice"><b>توجه:</b> وضعیت سرویس‌ها تنها پس از دریافت پاسخ واقعی از Engine معتبر است.</div>
+  <div id="view" class="table-wrap"></div>
+  <div id="protocol-grid" class="protocol-grid hidden"></div>
+  <section id="subscription-view" class="subscription-view hidden">
+   <div class="subscription-hero"><div><span class="eyebrow">SUBSCRIPTION CONTROL</span><h2>مرکز مدیریت اشتراک‌ها</h2><p>وضعیت، زمان اعتبار، حجم مصرفی و دسترسی کاربران را در یک نمای یکپارچه دنبال کن.</p></div><div class="sub-orbit">◉<small>AMIN</small></div></div>
+   <div class="sub-summary"><article><small>کل اشتراک‌ها</small><b id="sub-total">—</b></article><article><small>فعال</small><b id="sub-active">—</b></article><article><small>منقضی / غیرفعال</small><b id="sub-expired">—</b></article><article><small>حجم مصرف‌شده</small><b id="sub-usage">—</b></article></div>
+   <div class="sub-toolbar"><div><h3>فهرست اشتراک‌ها</h3><p>اطلاعات از سرویس اشتراک پنل خوانده می‌شود.</p></div><input id="subscription-search" type="search" placeholder="جستجوی نام یا شناسه..."></div>
+   <div id="subscription-list" class="subscription-list"><div class="empty-state">در حال دریافت اطلاعات اشتراک‌ها...</div></div>
+   <div class="subscription-note"><b>صفحه مشتری و لینک عمومی اشتراک</b><span>پس از تأیید API و قالب خروجی اشتراک، لینک، QR و صفحه اختصاصی کاربر به این بخش متصل می‌شود؛ لینک آزمایشی یا ساختگی تولید نمی‌کنیم.</span></div>
+  </section>
+ </section>
+ <footer>AMIN PANEL <span>NEON ELECTRIC COMMAND CENTER · طراحی رابط مدیریت</span></footer>
+</main></div>
 <div id="modal" class="modal hidden"><div class="modal-card"><button id="modal-close" class="close">×</button><h3 id="modal-title">افزودن</h3><form id="data-form"></form><p id="modal-error" class="error"></p></div></div>
 <script src="/app.js"></script>
 </body></html>
