@@ -516,13 +516,18 @@ func handleResellerCreateClient(w http.ResponseWriter,r *http.Request,db *store.
 	if !profile.AllowExternalProxy{delete(client,"externalProxy")}
 	if profile.DaysPerGB>0{if quota<=0{writeJSON(w,http.StatusBadRequest,response{"error":"days-per-GB requires a finite quota"});return};days:=float64(quota)/float64(resellerledger.GBToBytes(1))*float64(profile.DaysPerGB);if days>float64((int64(^uint64(0)>>1))/int64(24*time.Hour)){writeJSON(w,http.StatusBadRequest,response{"error":"quota duration is too large"});return};client["expiryTime"]=time.Now().Add(time.Duration(days*float64(24*time.Hour))).UnixMilli()}
 	encoded,err:=json.Marshal(settings);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"could not encode client settings"});return}
-	quote,err:=resellerledger.BuildQuote(resellerledger.Profile{AllowanceBytes:profile.AllowanceBytes,SpentBytes:profile.SpentBytes,Unlimited:profile.Unlimited,MinCreateGB:profile.MinCreateGB,MinAddGB:profile.MinAddGB},resellerledger.Input{Create:true,NewTotal:quota})
-	if err!=nil{writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
 	email:=stringValue(client["email"]);if email==""{email=identity}
-	owner:=store.ResellerClient{ResellerID:profile.ID,InboundID:in.InboundID,Identity:identity,Email:email,ChargedBytes:quote.NewChargedBytes,CreatedAt:time.Now().UTC()}
-	if err=db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==profile.ID{if !st.Resellers[i].Enable{return errors.New("reseller account is disabled")};st.Resellers[i].SpentBytes=quote.NewSpentBytes;st.ResellerClients=append(st.ResellerClients,owner);return nil}};return os.ErrNotExist});err!=nil{writeJSON(w,http.StatusConflict,response{"error":"could not reserve reseller balance: "+err.Error()});return}
+	owner:=store.ResellerClient{ResellerID:profile.ID,InboundID:in.InboundID,Identity:identity,Email:email,CreatedAt:time.Now().UTC()}
+	var reservedQuote resellerledger.Quote
+	err=db.Update(func(st *store.State)error{
+		for i:=range st.Resellers{current:=&st.Resellers[i];if current.ID!=profile.ID{continue};if !current.Enable{return errors.New("reseller account is disabled")}
+			q,e:=resellerledger.BuildQuote(resellerledger.Profile{AllowanceBytes:current.AllowanceBytes,SpentBytes:current.SpentBytes,Unlimited:current.Unlimited,MinCreateGB:current.MinCreateGB,MinAddGB:current.MinAddGB},resellerledger.Input{Create:true,NewTotal:quota});if e!=nil{return e}
+			reservedQuote=q;owner.ChargedBytes=q.NewChargedBytes;current.SpentBytes=q.NewSpentBytes;st.ResellerClients=append(st.ResellerClients,owner);return nil}
+		return os.ErrNotExist
+	})
+	if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"could not reserve reseller balance: "+err.Error()});return}
 	out,err:=ec.AddClient(in.InboundID,encoded)
-	if err!=nil{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==profile.ID{st.Resellers[i].SpentBytes=profile.SpentBytes}};filtered:=st.ResellerClients[:0];for _,v:=range st.ResellerClients{if !(v.ResellerID==owner.ResellerID&&v.InboundID==owner.InboundID&&v.Identity==owner.Identity){filtered=append(filtered,v)}};st.ResellerClients=filtered;return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client creation: "+err.Error()});return}
+	if err!=nil{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==profile.ID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};filtered:=st.ResellerClients[:0];for _,v:=range st.ResellerClients{if !(v.ResellerID==owner.ResellerID&&v.InboundID==owner.InboundID&&v.Identity==owner.Identity){filtered=append(filtered,v)}};st.ResellerClients=filtered;return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client creation: "+err.Error()});return}
 	w.Header().Set("Content-Type","application/json; charset=utf-8");w.WriteHeader(http.StatusCreated);_,_=w.Write(out)
 }
 func containsInt(values []int,want int)bool{for _,v:=range values{if v==want{return true}};return false}
