@@ -599,7 +599,7 @@ async function createSubscription(x){
   $("data-form").onsubmit=e=>e.preventDefault();$("subscription-value").value=url;$("modal").classList.remove("hidden");
   if(typeof QRCode==="function")new QRCode($("subscription-qr"),{text:url,width:220,height:220,colorDark:"#061126",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});
   $("copy-subscription").onclick=async()=>{const ok=await copyText(url);$("copy-subscription").textContent=ok?"کپی شد":"کپی نشد؛ آدرس را دستی انتخاب کنید"};
-  $("close-subscription").onclick=()=>$("modal").classList.add("hidden");
+  $("close-subscription").onclick=()=>{$("modal").classList.add("hidden");if(role==="reseller")render()};
  }catch(e){alert("ساخت اشتراک ناموفق بود: "+e.message)}
 }
 async function renderSubscriptions(){
