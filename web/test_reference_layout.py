@@ -58,4 +58,40 @@ for feature in ("function updateSystemMetrics", "function refreshWorldMap", "fun
     if feature not in app:
         raise SystemExit("Live dashboard behavior missing: " + feature)
 
-print("AMIN RGB dashboard structural acceptance passed: character left, location right, responsive layout, live map/telemetry, connection list and local assets.")
+
+
+# The sign-in, subscription workspace and mobile navigation are part of the
+# approved customer-facing experience, not just the dashboard hero.
+required_html += (
+    'id="auth-form"',
+    'id="auth-card"',
+    'data-page="subscriptions"',
+    'data-page="shop"',
+    'data-page="protocols"',
+    'id="view"',
+)
+missing = [item for item in required_html if item not in html]
+if missing:
+    raise SystemExit("Customer-facing UI elements missing: " + ", ".join(missing))
+
+for selector in (
+    ".subscription-hero{",
+    ".subscription-card{",
+    ".subscription-status{",
+    ".subscription-link code{",
+    ".auth-card{",
+    ".auth-card input:focus",
+    ".sidebar .nav{",
+    ".app{padding-bottom:calc(68px + env(safe-area-inset-bottom))}",
+):
+    if selector not in css:
+        raise SystemExit("Visual styling regression: " + selector)
+
+if "var(--amin-purple)" in css:
+    raise SystemExit("Undefined AMIN color token remains: --amin-purple")
+if "var(--amin-violet)" not in css:
+    raise SystemExit("AMIN violet token is not used by navigation accents")
+if "@media(prefers-reduced-motion:reduce)" not in css:
+    raise SystemExit("Reduced-motion accessibility styling missing")
+
+print("AMIN RGB visual acceptance passed: dashboard, login, subscriptions, mobile navigation, accessibility and local assets.")
