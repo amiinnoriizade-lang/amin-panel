@@ -35,42 +35,83 @@ func New() http.Handler {
 	vault,err:=agent.NewVault(dataPath);if err!=nil{panic(err)}
 	auth:=newAuth(db)
 	mux:=http.NewServeMux()
-	// Public subscription endpoint: tokens are high-entropy capabilities and only expose one client's config.
-	mux.HandleFunc("GET /sub/{token}",func(w http.ResponseWriter,r *http.Request){
-	 token:=r.PathValue("token");if len(token)!=48{http.NotFound(w,r);return}
-	 var sub *store.Subscription;for _,candidate:=range db.Snapshot().Subscriptions{if candidate.Token==token{copy:=candidate;sub=&copy;break}}
-	 if sub==nil||sub.Content==""{http.NotFound(w,r);return}
-	 content:=sub.Content;contentType:="text/plain; charset=utf-8";filename:=""
-	 if sub.InboundID > 0 && sub.Identity != "" {
-		 ec, err := engine.FromEnv()
-		 if err != nil { http.Error(w, "اشتراک موقتاً در دسترس نیست", http.StatusServiceUnavailable); return }
-		 inbound, client, err := findSubscriptionClient(ec, sub.InboundID, sub.Identity)
-		 if err != nil { http.Error(w, "اشتراک موقتاً در دسترس نیست", http.StatusServiceUnavailable); return }
-		 if inbound == nil || client == nil || !subscriptionClientActive(inbound, client, time.Now()) { http.NotFound(w, r); return }
-		 protocol = stringValue(inbound["protocol"])
-		 up, down := subscriptionUsage(inbound, client)
-		 used := up + down
-		 quota := numericValue(client["totalGB"])
-		 usedText = humanBytes(used)
-		 if quota > 0 { quotaText = humanBytes(quota); hasUsage = true; usagePercent = int(math.Min(100, math.Max(0, used/quota*100))) }
-		 if expiry := int64(numericValue(client["expiryTime"])); expiry > 0 { expiryText = time.UnixMilli(expiry).Format("2006-01-02 15:04") }
-		 host := subscriptionRequestHost(r)
-		 if live, ok := renderLiveSubscription(inbound, client, host); ok {
-			 config = live
-		 } else if native, nativeErr := renderNativeSubscription(ec, inbound, client, sub.InboundID, sub.Identity, host); nativeErr == nil {
-			 config = native.Content; details = native.Details; filename = native.Filename; qrText = native.QRText
-		 } else if isNativeSubscriptionProtocol(protocol) {
-			 http.Error(w, "صفحه اشتراک موقتاً قابل تولید نیست", http.StatusServiceUnavailable); return
-		 } else if decoded, decodeErr := base64.StdEncoding.DecodeString(config); decodeErr == nil {
-			 config = string(decoded)
-		 }
-	} else if decoded, decodeErr := base64.StdEncoding.DecodeString(config); decodeErr == nil {
-		 config = string(decoded)
-	}
-	 baseURL:=shopPublicURL();if baseURL==""{scheme:="https";if r.TLS==nil&&!strings.EqualFold(r.Header.Get("X-Forwarded-Proto"),"https"){scheme="http"};baseURL=scheme+"://"+r.Host};subscriptionURL:=strings.TrimRight(baseURL,"/")+"/sub/"+token;pageURL:=strings.TrimRight(baseURL,"/")+"/subscription/"+token
-	 if qrText==""{if filename=="amin-client.ovpn"||!isNativeSubscriptionProtocol(protocol){qrText=subscriptionURL}else{qrText=pageURL}}
-	 data:=struct{Name,Status,Protocol,Usage,Quota,Expiry,URL,PageURL,Config,QRText,Details,Filename string;UsagePercent int;HasUsage bool}{sub.Name,status,strings.ToUpper(protocol),usedText,quotaText,expiryText,subscriptionURL,pageURL,config,qrText,details,filename,usagePercent,hasUsage}
-	 page:=template.Must(template.New("subscription").Parse(subscriptionPageHTML));w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'");if err:=page.Execute(w,data);err!=nil{return}
+	// Public per-client subscription endpoints. Tokens are high-entropy capabilities.
+	mux.HandleFunc("GET /sub/{token}", func(w http.ResponseWriter, r *http.Request) {
+		token := r.PathValue("token")
+		if len(token) != 48 { http.NotFound(w, r); return }
+		var sub *store.Subscription
+		for _, candidate := range db.Snapshot().Subscriptions { if candidate.Token == token { copy := candidate; sub = &copy; break } }
+		if sub == nil || sub.Content == "" { http.NotFound(w, r); return }
+		content, contentType, filename := sub.Content, "text/plain; charset=utf-8", ""
+		if sub.InboundID > 0 && sub.Identity != "" {
+			ec, err := engine.FromEnv()
+			if err != nil { http.Error(w, "subscription temporarily unavailable", http.StatusServiceUnavailable); return }
+			inbound, client, err := findSubscriptionClient(ec, sub.InboundID, sub.Identity)
+			if err != nil { http.Error(w, "subscription temporarily unavailable", http.StatusServiceUnavailable); return }
+			if inbound == nil || client == nil || !subscriptionClientActive(inbound, client, time.Now()) { http.NotFound(w, r); return }
+			host := subscriptionRequestHost(r)
+			if live, ok := renderLiveSubscription(inbound, client, host); ok {
+				content = live
+			} else if native, nativeErr := renderNativeSubscription(ec, inbound, client, sub.InboundID, sub.Identity, host); nativeErr == nil {
+				content, filename = native.Content, native.Filename
+				if strings.HasSuffix(strings.ToLower(filename), ".ovpn") { contentType = "application/x-openvpn-profile" }
+			} else if isNativeSubscriptionProtocol(stringValue(inbound["protocol"])) {
+				http.Error(w, "subscription configuration is temporarily unavailable", http.StatusServiceUnavailable); return
+			} else if decoded, decodeErr := base64.StdEncoding.DecodeString(content); decodeErr == nil { content = string(decoded) }
+		} else if decoded, decodeErr := base64.StdEncoding.DecodeString(content); decodeErr == nil { content = string(decoded) }
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "no-store, private, max-age=0")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if filename != "" { w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename)) }
+		_, _ = w.Write([]byte(content))
+	})
+	mux.HandleFunc("GET /subscription/{token}", func(w http.ResponseWriter, r *http.Request) {
+		token := r.PathValue("token")
+		if len(token) != 48 { http.NotFound(w, r); return }
+		var sub *store.Subscription
+		for _, candidate := range db.Snapshot().Subscriptions { if candidate.Token == token { copy := candidate; sub = &copy; break } }
+		if sub == nil || sub.Content == "" { http.NotFound(w, r); return }
+		config := sub.Content
+		status, protocol := "فعال", ""
+		usedText, quotaText, expiryText := "—", "نامحدود", "بدون انقضا"
+		usagePercent, hasUsage := 0, false
+		details, filename, qrText := "", "", ""
+		if sub.InboundID > 0 && sub.Identity != "" {
+			ec, err := engine.FromEnv()
+			if err != nil { http.Error(w, "اشتراک موقتاً در دسترس نیست", http.StatusServiceUnavailable); return }
+			inbound, client, err := findSubscriptionClient(ec, sub.InboundID, sub.Identity)
+			if err != nil { http.Error(w, "اشتراک موقتاً در دسترس نیست", http.StatusServiceUnavailable); return }
+			if inbound == nil || client == nil || !subscriptionClientActive(inbound, client, time.Now()) { http.NotFound(w, r); return }
+			protocol = stringValue(inbound["protocol"])
+			up, down := subscriptionUsage(inbound, client)
+			used := up + down
+			quota := numericValue(client["totalGB"])
+			usedText = humanBytes(used)
+			if quota > 0 { quotaText = humanBytes(quota); hasUsage = true; usagePercent = int(math.Min(100, math.Max(0, used/quota*100))) }
+			if expiry := int64(numericValue(client["expiryTime"])); expiry > 0 { expiryText = time.UnixMilli(expiry).Format("2006-01-02 15:04") }
+			host := subscriptionRequestHost(r)
+			if live, ok := renderLiveSubscription(inbound, client, host); ok {
+				config = live
+			} else if native, nativeErr := renderNativeSubscription(ec, inbound, client, sub.InboundID, sub.Identity, host); nativeErr == nil {
+				config, details, filename, qrText = native.Content, native.Details, native.Filename, native.QRText
+			} else if isNativeSubscriptionProtocol(protocol) {
+				http.Error(w, "صفحه اشتراک موقتاً قابل تولید نیست", http.StatusServiceUnavailable); return
+			} else if decoded, decodeErr := base64.StdEncoding.DecodeString(config); decodeErr == nil { config = string(decoded) }
+		} else if decoded, decodeErr := base64.StdEncoding.DecodeString(config); decodeErr == nil { config = string(decoded) }
+		baseURL := shopPublicURL()
+		if baseURL == "" { scheme := "https"; if r.TLS == nil && !strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") { scheme = "http" }; baseURL = scheme + "://" + r.Host }
+		subscriptionURL := strings.TrimRight(baseURL, "/") + "/sub/" + token
+		pageURL := strings.TrimRight(baseURL, "/") + "/subscription/" + token
+		if qrText == "" { if filename == "amin-client.ovpn" || !isNativeSubscriptionProtocol(protocol) { qrText = subscriptionURL } else { qrText = pageURL } }
+		data := struct { Name, Status, Protocol, Usage, Quota, Expiry, URL, PageURL, Config, QRText, Details, Filename string; UsagePercent int; HasUsage bool }{sub.Name, status, strings.ToUpper(protocol), usedText, quotaText, expiryText, subscriptionURL, pageURL, config, qrText, details, filename, usagePercent, hasUsage}
+		page := template.Must(template.New("subscription").Parse(subscriptionPageHTML))
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store, private, max-age=0")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'")
+		if err := page.Execute(w, data); err != nil { return }
 	})
 	mux.HandleFunc("GET /api/v1/auth/status",auth.status)
 	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
