@@ -102,6 +102,13 @@ func (a *authManager) logout(w http.ResponseWriter,r *http.Request){
 	http.SetCookie(w,&http.Cookie{Name:"amin_session",Value:"",Path:"/",HttpOnly:true,Secure:true,SameSite:http.SameSiteStrictMode,MaxAge:-1})
 	writeJSON(w,http.StatusOK,response{"ok":true})
 }
+func (a *authManager) sessionForRequest(r *http.Request)(session,bool){
+	cookie,err:=r.Cookie("amin_session");if err!=nil{return session{},false}
+	a.mu.Lock();defer a.mu.Unlock()
+	current,ok:=a.sessions[cookie.Value]
+	if ok&&time.Now().After(current.expires){delete(a.sessions,cookie.Value);ok=false}
+	return current,ok
+}
 func (a *authManager) require(next http.Handler)http.Handler{return a.requireRole("admin",next)}
 func (a *authManager) requireReseller(next http.Handler)http.Handler{return a.requireRole("reseller",next)}
 func (a *authManager) requireRole(role string,next http.Handler)http.Handler{
