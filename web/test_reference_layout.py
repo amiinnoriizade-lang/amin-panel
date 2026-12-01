@@ -68,6 +68,7 @@ required_html += (
     'data-page="shop"',
     'data-page="protocols"',
     'id="view"',
+    'id="version-label"',
 )
 missing = [item for item in required_html if item not in html]
 if missing:
