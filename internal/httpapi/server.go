@@ -2,10 +2,12 @@ package httpapi
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -38,8 +40,12 @@ func New() http.Handler {
 	  inbound,client,err:=findSubscriptionClient(ec,sub.InboundID,sub.Identity);if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
 	  if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){http.NotFound(w,r);return}
 	 }
+	 content:=sub.Content
+	 if sub.InboundID>0&&sub.Identity!=""{
+	  ec,err:=engine.FromEnv();if err==nil{inbound,client,e:=findSubscriptionClient(ec,sub.InboundID,sub.Identity);if e==nil&&inbound!=nil&&client!=nil{if live,ok:=renderLiveSubscription(inbound,client,r.Host);ok{content=live}}}
+	 }
 	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff")
-	 _,_=w.Write([]byte(sub.Content))
+	 _,_=w.Write([]byte(content))
 	})
 	mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 switch r.Method{
@@ -316,4 +322,46 @@ func subscriptionClientActive(inbound,client map[string]any,now time.Time)bool{
 	expiry:=numericValue(client["expiryTime"])
 	if expiry>0&&expiry<=float64(now.UnixMilli()){return false}
 	return true
+}
+
+func renderLiveSubscription(inbound,client map[string]any,requestHost string)(string,bool){
+	host:=strings.TrimSpace(requestHost)
+	if h,_,err:=net.SplitHostPort(host);err==nil{host=h}else{host=strings.Trim(host,"[]")}
+	if host==""||host=="0.0.0.0"||host=="::"||host=="localhost"||host=="127.0.0.1"||host=="::1"{return "",false}
+	port:=int(numericValue(inbound["port"]));if port<1||port>65535{return "",false}
+	protocol:=strings.ToLower(stringValue(inbound["protocol"]))
+	identity:=clientIdentity(protocol,client);if identity==""{return "",false}
+	name:=stringValue(client["email"]);if name==""{name=stringValue(client["id"])};if name==""{name="AMIN VPN"}
+	stream:=objectValue(inbound["streamSettings"])
+	network:=stringValue(stream["network"]);if network==""{network="tcp"}
+	security:=stringValue(stream["security"])
+	query:=url.Values{"type":[]string{network}}
+	sni,fp:="", "chrome"
+	if security=="tls"{tls:=objectValue(stream["tlsSettings"]);sni=stringValue(tls["serverName"]);if stringValue(tls["fingerprint"])!=""{fp=stringValue(tls["fingerprint"])};if alpn:=stringValue(tls["alpn"]);alpn!=""{query.Set("alpn",alpn)}}
+	if security=="reality"{reality:=objectValue(stream["realitySettings"]);sni=stringValue(reality["serverName"]);if stringValue(reality["fingerprint"])!=""{fp=stringValue(reality["fingerprint"])};if key:=stringValue(reality["publicKey"]);key!=""{query.Set("pbk",key)};if sid:=stringValue(reality["shortId"]);sid!=""{query.Set("sid",sid)};if spx:=stringValue(reality["spiderX"]);spx!=""{query.Set("spx",spx)}}
+	if security!=""&&security!="none"{if sni!=""{query.Set("sni",sni)};query.Set("fp",fp);query.Set("security",security)}
+	if network=="ws"{ws:=objectValue(stream["wsSettings"]);if path:=stringValue(ws["path"]);path!=""{query.Set("path",path)}else{query.Set("path","/")};headers:=objectValue(ws["headers"]);if h:=stringValue(headers["Host"]);h!=""{query.Set("host",h)}}
+	if network=="grpc"{grpc:=objectValue(stream["grpcSettings"]);if service:=stringValue(grpc["serviceName"]);service!=""{query.Set("serviceName",service)}}
+	addr:=net.JoinHostPort(host,strconv.Itoa(port));tag:=url.QueryEscape(name)
+	switch protocol{
+	case "vless","trojan":
+		scheme:=protocol;return scheme+"://"+url.QueryEscape(identity)+"@"+addr+"?"+query.Encode()+"#"+tag,true
+	case "vmess":
+		cfg:=map[string]any{"v":"2","ps":name,"add":host,"port":strconv.Itoa(port),"id":identity,"aid":"0","scy":"auto","net":network,"type":"none","host":"","path":"","tls":""}
+		if network=="ws"{ws:=objectValue(stream["wsSettings"]);headers:=objectValue(ws["headers"]);cfg["host"]=stringValue(headers["Host"]);cfg["path"]=stringValue(ws["path"])}
+		if security=="tls"{cfg["tls"]="tls";if sni!=""{cfg["sni"]=sni}}
+		b,err:=json.Marshal(cfg);if err!=nil{return "",false};return "vmess://"+base64.StdEncoding.EncodeToString(b),true
+	case "shadowsocks":
+		settings:=objectValue(inbound["settings"]);method:=stringValue(client["method"]);if method==""{method=stringValue(settings["method"])};password:=stringValue(client["password"]);if method==""||password==""{return "",false}
+		user:=base64.StdEncoding.EncodeToString([]byte(method+":"+password));return "ss://"+user+"@"+addr+"?"+query.Encode()+"#"+tag,true
+	case "anytls":
+		password:=stringValue(client["password"]);if password==""{password=identity};if password==""{return "",false};if sni==""{sni=host};q:=url.Values{"security":[]string{"tls"},"sni":[]string{sni}};return "anytls://"+url.QueryEscape(password)+"@"+addr+"?"+q.Encode()+"#"+tag,true
+	case "hysteria","hysteria2":
+		password:=stringValue(client["password"]);if password==""{password=stringValue(client["auth"])};if password==""{password=identity};if password==""{return "",false};q:=url.Values{"insecure":[]string{"0"}};if sni!=""{q.Set("sni",sni)};settings:=objectValue(inbound["settings"]);if obfs:=stringValue(settings["obfs"]);obfs!=""{q.Set("obfs",obfs)};if obfsPass:=stringValue(settings["obfsPassword"]);obfsPass!=""{q.Set("obfs-password",obfsPass)};return "hysteria2://"+url.QueryEscape(password)+"@"+addr+"/?"+q.Encode()+"#"+tag,true
+	default:return "",false
+	}
+}
+func objectValue(value any)map[string]any{
+	switch v:=value.(type){case map[string]any:return v;case string:out:=map[string]any{};_ = json.Unmarshal([]byte(v),&out);return out;case json.RawMessage:out:=map[string]any{};_ = json.Unmarshal(v,&out);return out}
+	return map[string]any{}
 }
