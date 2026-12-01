@@ -637,13 +637,13 @@ async function createSubscription(x){
   const content=btoa(unescape(encodeURIComponent(config)));
   const result=await api(role==="reseller"?"/api/v1/reseller/subscriptions":"/api/v1/subscriptions",{method:"POST",body:JSON.stringify({name,content,inboundId:Number(x.inboundId),identity:String(x.identity||"")})});
   if(role==="reseller")await loadResellerView();
-  const url=window.location.origin+"/sub/"+result.token;
+  const url=window.location.origin+"/sub/"+result.token,pageUrl=window.location.origin+"/subscription/"+result.token;
   $("modal-title").textContent="اشتراک ساخته شد · "+name;
-  $("data-form").innerHTML='<div class="share-dialog"><div id="subscription-qr" class="qr-box"></div><label class="field">آدرس اشتراک<textarea id="subscription-value" rows="3" readonly></textarea></label><div class="share-actions"><button type="button" class="primary" id="copy-subscription">کپی آدرس</button><button type="button" id="close-subscription">بستن</button></div><p class="muted">این آدرس فقط تنظیمات همین کاربر را منتشر می‌کند. آن را محرمانه نگه دارید.</p></div>';
-  $("data-form").onsubmit=e=>e.preventDefault();$("subscription-value").value=url;$("modal").classList.remove("hidden");
+  $("data-form").innerHTML='<div class="share-dialog"><div id="subscription-qr" class="qr-box"></div><label class="field">آدرس اشتراک<textarea id="subscription-value" rows="3" readonly></textarea></label><div class="share-actions"><button type="button" class="primary" id="copy-subscription">کپی آدرس</button><a id="open-subscription-page" class="secondary" target="_blank" rel="noopener">صفحه وضعیت و QR</a><button type="button" id="close-subscription">بستن</button></div><p class="muted">این آدرس فقط تنظیمات همین کاربر را منتشر می‌کند. آن را محرمانه نگه دارید.</p></div>';
+  $("data-form").onsubmit=e=>e.preventDefault();$("subscription-value").value=url;$("open-subscription-page").href=pageUrl;$("modal").classList.remove("hidden");
   if(typeof QRCode==="function")new QRCode($("subscription-qr"),{text:url,width:220,height:220,colorDark:"#061126",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});
   $("copy-subscription").onclick=async()=>{const ok=await copyText(url);$("copy-subscription").textContent=ok?"کپی شد":"کپی نشد؛ آدرس را دستی انتخاب کنید"};
-  $("close-subscription").onclick=()=>{$("modal").classList.add("hidden");if(role==="reseller")render()};
+  $("close-subscription").onclick=()=>{$("modal").classList.add("hidden");if(role==="reseller")render();else if(page==="subscriptions")void renderSubscriptions()};
  }catch(e){alert("ساخت اشتراک ناموفق بود: "+e.message)}
 }
 async function renderSubscriptions(){
