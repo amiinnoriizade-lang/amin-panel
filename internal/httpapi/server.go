@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"html/template"
+	"fmt"
 	"net"
 	"net/http"
 	"math"
@@ -46,9 +48,24 @@ func New() http.Handler {
 	  liveInbound,liveClient=inbound,client
 	 }
 	 content:=sub.Content
-	 if liveInbound!=nil&&liveClient!=nil{if live,ok:=renderLiveSubscription(liveInbound,liveClient,r.Host);ok{content=live}}
+	 if liveInbound!=nil&&liveClient!=nil{if live,ok:=renderLiveSubscription(liveInbound,liveClient,subscriptionRequestHost(r));ok{content=base64.StdEncoding.EncodeToString([]byte(live))}}
 	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff")
 	 _,_=w.Write([]byte(content))
+	})
+	mux.HandleFunc("GET /subscription/{token}",func(w http.ResponseWriter,r *http.Request){
+	 token:=r.PathValue("token");if len(token)!=48{http.NotFound(w,r);return}
+	 var sub *store.Subscription;for _,candidate:=range db.Snapshot().Subscriptions{if candidate.Token==token{copy:=candidate;sub=&copy;break}};if sub==nil||sub.Content==""{http.NotFound(w,r);return}
+	 config:=sub.Content;status:="فعال";protocol:="";usedText:="—";quotaText:="نامحدود";expiryText:="بدون انقضا";usagePercent:=0;hasUsage:=false
+	 if sub.InboundID>0&&sub.Identity!=""{
+	  ec,err:=engine.FromEnv();if err!=nil{http.Error(w,"اشتراک موقتاً در دسترس نیست",http.StatusServiceUnavailable);return}
+	  inbound,client,err:=findSubscriptionClient(ec,sub.InboundID,sub.Identity);if err!=nil{http.Error(w,"اشتراک موقتاً در دسترس نیست",http.StatusServiceUnavailable);return}
+	  if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){http.NotFound(w,r);return}
+	  protocol=stringValue(inbound["protocol"]);up,down:=subscriptionUsage(inbound,client);used:=up+down;quota:=numericValue(client["totalGB"]);usedText=humanBytes(used);if quota>0{quotaText=humanBytes(quota);hasUsage=true;if quota>0{usagePercent=int(math.Min(100,math.Max(0,used/quota*100)))}};if expiry:=int64(numericValue(client["expiryTime"]));expiry>0{expiryText=time.UnixMilli(expiry).Format("2006-01-02 15:04")}
+	  if live,ok:=renderLiveSubscription(inbound,client,subscriptionRequestHost(r));ok{config=live}else if decoded,e:=base64.StdEncoding.DecodeString(config);e==nil{config=string(decoded)}
+	 }else if decoded,e:=base64.StdEncoding.DecodeString(config);e==nil{config=string(decoded)}
+	 baseURL:=shopPublicURL();if baseURL==""{scheme:="https";if r.TLS==nil&&!strings.EqualFold(r.Header.Get("X-Forwarded-Proto"),"https"){scheme="http"};baseURL=scheme+"://"+r.Host};subscriptionURL:=strings.TrimRight(baseURL,"/")+"/sub/"+token
+	 data:=struct{Name,Status,Protocol,Usage,Quota,Expiry,URL,Config string;UsagePercent int;HasUsage bool}{sub.Name,status,strings.ToUpper(protocol),usedText,quotaText,expiryText,subscriptionURL,config,usagePercent,hasUsage}
+	 page:=template.Must(template.New("subscription").Parse(subscriptionPageHTML));w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'");if err:=page.Execute(w,data);err!=nil{return}
 	})
 	mux.HandleFunc("GET /api/v1/auth/status",auth.status)
 	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
@@ -633,3 +650,9 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 	default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
 	}
 }
+
+func subscriptionRequestHost(r *http.Request)string{if host:=shopPublicURLHost();host!=""{return host};return r.Host}
+func humanBytes(value float64)string{if value<0||math.IsNaN(value)||math.IsInf(value,0){return "—"};units:=[]string{"B","KB","MB","GB","TB","PB"};i:=0;for value>=1024&&i<len(units)-1{value/=1024;i++};return strconv.FormatFloat(value,'f',1,64)+" "+units[i]}
+const subscriptionPageHTML=`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#050817"><title>AMIN VPN Subscription</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 15% 0,#12315c 0,transparent 45%),radial-gradient(ellipse at 90% 80%,#38134c 0,transparent 40%),#040713;color:#eff7ff;font-family:Tahoma,Arial,sans-serif;display:grid;place-items:center;padding:22px}.wrap{width:min(820px,100%);border:1px solid #35dfff66;border-radius:26px;background:linear-gradient(145deg,#101d36f2,#070d1df5);box-shadow:0 0 70px #00d9ff22,0 30px 90px #000b;padding:clamp(20px,4vw,38px)}.brand{font-size:12px;letter-spacing:3px;color:#00e5ff;font-weight:900}.brand b{color:#ff46d2}.head{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin:18px 0 25px}.head h1{font-size:clamp(22px,4vw,34px);margin:0 0 8px}.muted{color:#9cb0d0;font-size:12px;line-height:1.9}.badge{border:1px solid #00e9a477;color:#5df4bd;background:#00e9a411;border-radius:22px;padding:8px 13px;font-size:11px;white-space:nowrap}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat{padding:16px;border:1px solid #3a5b8866;border-radius:15px;background:#071328}.stat small{display:block;color:#9eb3d2;font-size:10px;margin-bottom:9px}.stat strong{font-size:15px;color:#fff;overflow-wrap:anywhere}.bar{height:8px;border-radius:10px;background:#1a2a45;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;width:{{.UsagePercent}}%;background:linear-gradient(90deg,#00e5ff,#9a55ff,#ff42c9);box-shadow:0 0 15px #00d9ff}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}.btn{border:1px solid #48eaff88;border-radius:11px;padding:12px 17px;color:#fff;background:linear-gradient(110deg,#087eaa,#5846b8);font-weight:700;cursor:pointer}.btn.alt{background:#101f39;border-color:#516b91}.body{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:center}.qr{min-height:220px;display:grid;place-items:center;background:#fff;border-radius:16px;padding:10px}.qr canvas,.qr img{max-width:100%;height:auto}.config{width:100%;min-height:115px;background:#030a18;color:#b9e8ff;border:1px solid #2e5b7b;border-radius:12px;padding:12px;direction:ltr;text-align:left;resize:vertical;font:11px monospace}.url{display:block;direction:ltr;text-align:left;overflow-wrap:anywhere;color:#80eaff;font-size:11px;margin-top:10px}.foot{border-top:1px solid #2d4566;margin-top:25px;padding-top:16px;color:#6f88aa;font-size:10px;text-align:center}@media(max-width:620px){.grid{grid-template-columns:1fr}.body{grid-template-columns:1fr}.qr{width:220px;margin:auto}.head{flex-direction:column}}
+</style></head><body><main class="wrap"><div class="brand">AMIN <b>VPN</b> · LIVE SUBSCRIPTION</div><div class="head"><div><h1>{{.Name}}</h1><div class="muted">اشتراک امن شما از پنل AMIN مدیریت می‌شود. برای دریافت آخرین تنظیمات، لینک اشتراک را در کلاینت VPN به‌روزرسانی کنید.</div></div><span class="badge">{{.Status}}</span></div><section class="grid"><article class="stat"><small>پروتکل</small><strong>{{if .Protocol}}{{.Protocol}}{{else}}—{{end}}</strong></article><article class="stat"><small>مصرف ترافیک</small><strong>{{.Usage}} / {{.Quota}}</strong>{{if .HasUsage}}<div class="bar"><i></i></div>{{end}}</article><article class="stat"><small>تاریخ انقضا</small><strong>{{.Expiry}}</strong></article></section><div class="actions"><button class="btn" id="copy-url">کپی لینک اشتراک</button><button class="btn alt" id="copy-config">کپی کانفیگ</button></div><section class="body"><div id="qr" class="qr"></div><div><label class="muted">لینک اشتراک</label><a class="url" href="{{.URL}}">{{.URL}}</a><textarea id="config" class="config" readonly>{{.Config}}</textarea></div></section><div class="foot">AMIN PANEL · لینک را محرمانه نگه دارید · با هر به‌روزرسانی، وضعیت واقعی حساب بررسی می‌شود</div></main><script src="/qrcode.min.js"></script><script>const url={{printf "%q" .URL}},config=document.getElementById("config").value;try{if(typeof QRCode==="function")new QRCode(document.getElementById("qr"),{text:url,width:200,height:200,colorDark:"#071226",colorLight:"#ffffff"});else document.getElementById("qr").textContent="QR در دسترس نیست"}catch(e){}async function copy(v,b){try{await navigator.clipboard.writeText(v);b.textContent="کپی شد"}catch(e){b.textContent="کپی ناموفق بود"}}document.getElementById("copy-url").onclick=e=>copy(url,e.currentTarget);document.getElementById("copy-config").onclick=e=>copy(config,e.currentTarget)</script></body></html>`
