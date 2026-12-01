@@ -92,6 +92,17 @@ jobs:
           if old_download not in s:
               raise SystemExit("Expected ocserv source download block not found; refusing an unsafe patch")
           s = s.replace(old_download, new_download, 1)
+          old_openconnect = 'wget -q "https://www.infradead.org/openconnect/download/openconnect-${OPENCONNECT_VER}.tar.gz"'
+          new_openconnect = '''if [ "$OPENCONNECT_VER" = "9.21" ]; then
+            (wget -q --timeout=30 --tries=2 "https://www.infradead.org/openconnect/download/openconnect-9.21.tar.gz" -O openconnect-9.21.tar.gz ||
+             wget -q --timeout=30 --tries=2 "https://deb.debian.org/debian/pool/main/o/openconnect/openconnect_9.21.orig.tar.gz" -O openconnect-9.21.tar.gz)
+            echo "5b32369467db6e5f317aa1ed12cfcbb81ed00bdbc765450b6bfcbdc300944a58  openconnect-9.21.tar.gz" | sha256sum -c -
+          else
+            wget -q --timeout=30 --tries=2 "https://www.infradead.org/openconnect/download/openconnect-${OPENCONNECT_VER}.tar.gz" -O "openconnect-${OPENCONNECT_VER}.tar.gz"
+          fi'''
+          if old_openconnect not in s:
+              raise SystemExit("Expected OpenConnect source download command not found; refusing an unsafe patch")
+          s = s.replace(old_openconnect, new_openconnect, 1)
           p.write_text(s)
           PY
       - name: Build bundled VPN daemons and Xray core
