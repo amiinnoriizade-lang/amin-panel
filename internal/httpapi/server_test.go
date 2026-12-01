@@ -355,3 +355,36 @@ func TestResellerAccountsAreIsolatedFromAdminAPIs(t *testing.T) {
 		if rec.Code!=http.StatusForbidden{t.Errorf("reseller access to %s status=%d body=%s; want 403",path,rec.Code,rec.Body.String())}
 	}
 }
+
+
+func TestResellerCreateClientReservesTrafficAndScopesOwnership(t *testing.T) {
+	engineServer:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		w.Header().Set("Content-Type","application/json")
+		switch r.URL.Path{
+		case "/panel/login":http.SetCookie(w,&http.Cookie{Name:"vpn-ui",Value:"session",Path:"/panel"});_,_=w.Write([]byte(`{"success":true}`))
+		case "/panel/panel/api/inbounds/list":_,_=w.Write([]byte(`{"success":true,"obj":[{"id":7,"protocol":"vless","port":443,"enable":true,"settings":"{\"clients\":[]}"}]}`))
+		case "/panel/panel/api/inbounds/addClient":
+			if err:=r.ParseForm();err!=nil{t.Error(err)}
+			if r.Form.Get("id")!="7"||r.Form.Get("protocol")!="vless"{t.Errorf("unexpected add client form: %v",r.Form)}
+			_,_=w.Write([]byte(`{"success":true,"obj":null}`))
+		default:http.NotFound(w,r)
+		}
+	}))
+	defer engineServer.Close()
+	dataPath:=t.TempDir()+"/state.json";t.Setenv("AMIN_PANEL_DATA",dataPath);t.Setenv("AMIN_ENGINE_BASE_URL",engineServer.URL+"/panel");t.Setenv("AMIN_ENGINE_USERNAME","admin");t.Setenv("AMIN_ENGINE_PASSWORD","engine-secret")
+	h:=New()
+	setup:=httptest.NewRecorder();h.ServeHTTP(setup,httptest.NewRequest(http.MethodPost,"/api/v1/auth/setup",strings.NewReader(`{"username":"admin","password":"long-enough-test-password"}`)))
+	adminCookie:=setup.Result().Cookies()[0]
+	createReseller:=httptest.NewRequest(http.MethodPost,"/api/v1/resellers",strings.NewReader(`{"username":"sales-two","password":"reseller-long-password","enable":true,"unlimited":false,"allowanceBytes":2147483648,"inboundIds":[7]}`));createReseller.AddCookie(adminCookie);createReseller.Header.Set("X-AMIN-REQUEST","1")
+	resellerRec:=httptest.NewRecorder();h.ServeHTTP(resellerRec,createReseller)
+	if resellerRec.Code!=http.StatusCreated{t.Fatalf("create reseller status=%d body=%s",resellerRec.Code,resellerRec.Body.String())}
+	login:=httptest.NewRecorder();h.ServeHTTP(login,httptest.NewRequest(http.MethodPost,"/api/v1/auth/login",strings.NewReader(`{"username":"sales-two","password":"reseller-long-password"}`)))
+	resellerCookie:=login.Result().Cookies()[0]
+	body:=`{"inboundId":7,"settings":{"clients":[{"id":"client-uuid-7","email":"sales-user","enable":true,"totalGB":1073741824}]}}`
+	createClient:=httptest.NewRequest(http.MethodPost,"/api/v1/reseller/clients",strings.NewReader(body));createClient.AddCookie(resellerCookie);createClient.Header.Set("X-AMIN-REQUEST","1")
+	created:=httptest.NewRecorder();h.ServeHTTP(created,createClient)
+	if created.Code!=http.StatusCreated{t.Fatalf("create client status=%d body=%s",created.Code,created.Body.String())}
+	st,err:=store.Open(dataPath);if err!=nil{t.Fatal(err)};snapshot:=st.Snapshot()
+	if len(snapshot.ResellerClients)!=1||snapshot.ResellerClients[0].Identity!="client-uuid-7"{t.Fatalf("ownership not recorded: %#v",snapshot.ResellerClients)}
+	if len(snapshot.Resellers)!=1||snapshot.Resellers[0].SpentBytes!=1073741824{t.Fatalf("balance not reserved: %#v",snapshot.Resellers)}
+}
