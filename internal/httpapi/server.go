@@ -30,21 +30,40 @@ func New() http.Handler {
 	// Public subscription endpoint: tokens are high-entropy capabilities and only expose one client's config.
 	mux.HandleFunc("GET /sub/{token}",func(w http.ResponseWriter,r *http.Request){
 	 token:=r.PathValue("token");if len(token)!=48{http.NotFound(w,r);return}
-	 var content string
-	 for _,sub:=range db.Snapshot().Subscriptions{if sub.Token==token{content=sub.Content;break}}
-	 if content==""{http.NotFound(w,r);return}
-	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private");w.Header().Set("X-Content-Type-Options","nosniff")
-	 _,_=w.Write([]byte(content))
+	 var sub *store.Subscription
+	 for _,candidate:=range db.Snapshot().Subscriptions{if candidate.Token==token{copy:=candidate;sub=&copy;break}}
+	 if sub==nil||sub.Content==""{http.NotFound(w,r);return}
+	 // Engine-linked subscriptions are capabilities to a live client, not permanent config snapshots.
+	 if sub.InboundID>0&&sub.Identity!=""{
+	  ec,err:=engine.FromEnv();if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
+	  rows,err:=ec.ListInbounds();if err!=nil{http.Error(w,"subscription temporarily unavailable",http.StatusServiceUnavailable);return}
+	  live:=false
+	  for _,raw:=range rows{var inbound map[string]any;if json.Unmarshal(raw,&inbound)!=nil{continue};id,_:=inbound["id"].(float64);if int(id)!=sub.InboundID{continue}
+	   protocol,_:=inbound["protocol"].(string);settings:=map[string]any{}
+	   switch value:=inbound["settings"].(type){case string:_=json.Unmarshal([]byte(value),&settings);case map[string]any:settings=value}
+	   clients,_:=settings["clients"].([]any)
+	   for _,entry:=range clients{client,ok:=entry.(map[string]any);if !ok{continue};if clientIdentity(protocol,client)!=sub.Identity{continue};if enabled,exists:=client["enable"].(bool);exists&&!enabled{continue};live=true;break}
+	   break
+	  }
+	  if !live{http.NotFound(w,r);return}
+	 }
+	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff")
+	 _,_=w.Write([]byte(sub.Content))
 	})
 	mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 switch r.Method{
 	 case http.MethodGet:
-	  rows:=make([]map[string]any,0);for _,sub:=range db.Snapshot().Subscriptions{rows=append(rows,map[string]any{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})};writeJSON(w,http.StatusOK,rows)
+	  rows:=make([]map[string]any,0);for _,sub:=range db.Snapshot().Subscriptions{rows=append(rows,map[string]any{"token":sub.Token,"name":sub.Name,"inboundId":sub.InboundID,"createdAt":sub.CreatedAt})};writeJSON(w,http.StatusOK,rows)
 	 case http.MethodPost:
-	  var in struct{Name string `json:"name"`;Content string `json:"content"`}
-	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&in)!=nil||strings.TrimSpace(in.Name)==""||len(in.Name)>100||len(strings.TrimSpace(in.Content))<8||len(in.Content)>48<<10{writeJSON(w,http.StatusBadRequest,response{"error":"subscription name or content is invalid"});return}
+	  var in struct{Name string `json:"name"`;Content string `json:"content"`;InboundID int `json:"inboundId"`;Identity string `json:"identity"`}
+	  if json.NewDecoder(http.MaxBytesReader(w,r.Body,64<<10)).Decode(&in)!=nil||strings.TrimSpace(in.Name)==""||len(in.Name)>100||len(strings.TrimSpace(in.Content))<8||len(in.Content)>48<<10||in.InboundID<=0||strings.TrimSpace(in.Identity)==""||strings.Contains(in.Identity,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"subscription must reference a valid engine client"});return}
+	  ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return}
+	  rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not verify live VPN client"});return}
+	  live:=false
+	  for _,rawInbound:=range rows{var inbound map[string]any;if json.Unmarshal(rawInbound,&inbound)!=nil{continue};id,_:=inbound["id"].(float64);if int(id)!=in.InboundID{continue};protocol,_:=inbound["protocol"].(string);settings:=map[string]any{};switch value:=inbound["settings"].(type){case string:_=json.Unmarshal([]byte(value),&settings);case map[string]any:settings=value};clients,_:=settings["clients"].([]any);for _,entry:=range clients{client,ok:=entry.(map[string]any);if !ok{continue};if clientIdentity(protocol,client)==in.Identity{enabled,exists:=client["enable"].(bool);live=!exists||enabled;break}};break}
+	  if !live{writeJSON(w,http.StatusConflict,response{"error":"VPN client does not exist or is disabled"});return}
 	  raw:=make([]byte,24);if _,err:=rand.Read(raw);err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not create subscription token"});return}
-	  sub:=store.Subscription{Token:hex.EncodeToString(raw),Name:strings.TrimSpace(in.Name),Content:strings.TrimSpace(in.Content),CreatedAt:time.Now().UTC()}
+	  sub:=store.Subscription{Token:hex.EncodeToString(raw),Name:strings.TrimSpace(in.Name),Content:strings.TrimSpace(in.Content),InboundID:in.InboundID,Identity:in.Identity,CreatedAt:time.Now().UTC()}
 	  if err:=db.Update(func(s *store.State)error{s.Subscriptions=append(s.Subscriptions,sub);return nil});err!=nil{writeJSON(w,http.StatusInternalServerError,response{"error":"could not save subscription"});return}
 	  writeJSON(w,http.StatusCreated,response{"token":sub.Token,"name":sub.Name,"createdAt":sub.CreatedAt})
 	 default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
