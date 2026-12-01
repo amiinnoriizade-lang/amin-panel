@@ -472,3 +472,42 @@ func TestTelegramShopReceiptApprovalProvisionsClientAndSubscription(t *testing.T
  publicReq:=httptest.NewRequest(http.MethodGet,"/sub/"+token,nil);publicRec:=httptest.NewRecorder();h.ServeHTTP(publicRec,publicReq);if publicRec.Code!=http.StatusOK||!strings.Contains(decodeSubscriptionBody(publicRec.Body.String()),"vless://"){t.Fatalf("shop subscription=%d %q",publicRec.Code,publicRec.Body.String())}
  pageReq:=httptest.NewRequest(http.MethodGet,"/subscription/"+token,nil);pageRec:=httptest.NewRecorder();h.ServeHTTP(pageRec,pageReq);if pageRec.Code!=http.StatusOK||!strings.Contains(pageRec.Body.String(),"Buyer VPN")||!strings.Contains(pageRec.Body.String(),"/sub/"+token){t.Fatalf("customer subscription page=%d %q",pageRec.Code,pageRec.Body.String())}
 }
+
+func TestOpenVPNSubscriptionServesLiveProfileAndCustomerCredentials(t *testing.T) {
+ enabled:=true
+ engineServer:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  w.Header().Set("Content-Type","application/json")
+  switch r.URL.Path{
+  case "/panel/panel/api/inbounds/list":
+   flag:="true";if !enabled{flag="false"}
+   _,_=w.Write([]byte(`{"success":true,"msg":"","obj":[{"id":7,"protocol":"openvpn","port":1194,"settings":"{\\"clients\\":[{\\"id\\":\\"alice\\",\\"email\\":\\"alice\\",\\"password\\":\\"client-secret\\",\\"enable\\":`+flag+`}]}"}]}`))
+  case "/panel/panel/api/inbounds/7/ovpn/udp":
+   if r.Host!="example.com"||r.Header.Get("X-Forwarded-Host")!="example.com"{t.Errorf("public host was not forwarded: host=%q xfh=%q",r.Host,r.Header.Get("X-Forwarded-Host"))}
+   w.Header().Set("Content-Type","application/x-openvpn-profile")
+   _,_=w.Write([]byte("client\nremote example.com 1194 udp\nauth-user-pass\n"))
+  default:http.NotFound(w,r)
+  }
+ }))
+ defer engineServer.Close()
+ t.Setenv("AMIN_PANEL_DATA",t.TempDir()+"/state.json")
+ t.Setenv("AMIN_ENGINE_BASE_URL",engineServer.URL+"/panel")
+ t.Setenv("AMIN_ENGINE_USERNAME","admin")
+ t.Setenv("AMIN_ENGINE_PASSWORD","engine-secret")
+ h:=New()
+ setup:=httptest.NewRequest(http.MethodPost,"/api/v1/auth/setup",strings.NewReader(`{"username":"admin","password":"long-enough-test-password"}`))
+ setupRec:=httptest.NewRecorder();h.ServeHTTP(setupRec,setup)
+ if setupRec.Code!=http.StatusCreated{t.Fatalf("setup=%d %s",setupRec.Code,setupRec.Body.String())}
+ cookie:="amin_session="+setupRec.Result().Cookies()[0].Value
+ create:=httptest.NewRequest(http.MethodPost,"/api/v1/subscriptions",strings.NewReader(`{"name":"alice","content":"c3RhdGljLWZhbGxiYWNr","inboundId":7,"identity":"client-secret"}`))
+ create.Header.Set("Cookie",cookie);create.Header.Set("X-AMIN-REQUEST","1")
+ created:=httptest.NewRecorder();h.ServeHTTP(created,create)
+ if created.Code!=http.StatusCreated{t.Fatalf("create=%d %s",created.Code,created.Body.String())}
+ var result struct{Token string `json:"token"`};if err:=json.Unmarshal(created.Body.Bytes(),&result);err!=nil{t.Fatal(err)}
+ rawReq:=httptest.NewRequest(http.MethodGet,"/sub/"+result.Token,nil);rawRec:=httptest.NewRecorder();h.ServeHTTP(rawRec,rawReq)
+ if rawRec.Code!=http.StatusOK||!strings.Contains(rawRec.Body.String(),"remote example.com 1194 udp")||!strings.Contains(rawRec.Header().Get("Content-Disposition"),"amin-client.ovpn"){t.Fatalf("OpenVPN export=%d headers=%v body=%q",rawRec.Code,rawRec.Header(),rawRec.Body.String())}
+ pageReq:=httptest.NewRequest(http.MethodGet,"/subscription/"+result.Token,nil);pageRec:=httptest.NewRecorder();h.ServeHTTP(pageRec,pageReq)
+ if pageRec.Code!=http.StatusOK||!strings.Contains(pageRec.Body.String(),"client-secret")||!strings.Contains(pageRec.Body.String(),"remote example.com 1194 udp")||!strings.Contains(pageRec.Body.String(),"/sub/"+result.Token){t.Fatalf("OpenVPN customer page=%d %q",pageRec.Code,pageRec.Body.String())}
+ enabled=false
+ rawRec=httptest.NewRecorder();h.ServeHTTP(rawRec,rawReq)
+ if rawRec.Code!=http.StatusNotFound{t.Fatalf("disabled OpenVPN subscription=%d %q",rawRec.Code,rawRec.Body.String())}
+}
