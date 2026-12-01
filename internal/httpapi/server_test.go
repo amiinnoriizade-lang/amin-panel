@@ -282,7 +282,7 @@ func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
 			if !enabled { flag = "false" }
 			expiry := "0"
 			if expired { expiry = "1" }
-			body := `{"success":true,"msg":"","obj":[{"id":7,"protocol":"vless","enable":true,"settings":"{\"clients\":[{\"id\":\"client-uuid-7\",\"email\":\"alice\",\"enable\":` + flag + `,\"expiryTime\":` + expiry + `}]}"}]}`
+			body := `{"success":true,"msg":"","obj":[{"id":7,"protocol":"vless","port":443,"enable":true,"streamSettings":"{\"network\":\"tcp\",\"security\":\"none\"}","settings":"{\"clients\":[{\"id\":\"client-uuid-7\",\"email\":\"alice\",\"enable\":` + flag + `,\"expiryTime\":` + expiry + `}]}"}]}`
 			_, _ = w.Write([]byte(body))
 		default:
 			http.NotFound(w, r)
@@ -310,7 +310,7 @@ func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
 	public := httptest.NewRequest(http.MethodGet, "/sub/"+result.Token, nil)
 	publicRec := httptest.NewRecorder()
 	h.ServeHTTP(publicRec, public)
-	if publicRec.Code != http.StatusOK || publicRec.Body.String() != "dmxlc3M6Ly9jbGllbnQ=" { t.Fatalf("live subscription status=%d body=%q", publicRec.Code, publicRec.Body.String()) }
+	if publicRec.Code != http.StatusOK || !strings.Contains(publicRec.Body.String(), "vless://client-uuid-7@example.com:443") { t.Fatalf("live subscription status=%d body=%q", publicRec.Code, publicRec.Body.String()) }
 	enabled = false
 	publicRec = httptest.NewRecorder()
 	h.ServeHTTP(publicRec, public)
