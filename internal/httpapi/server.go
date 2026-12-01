@@ -121,7 +121,7 @@ func New() http.Handler {
 	 default:writeJSON(w,http.StatusMethodNotAllowed,response{"error":"method not allowed"})
 	 }
 	})))
-	mux.HandleFunc("GET /api/v1/resellers/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	mux.Handle("GET /api/v1/resellers/inbounds",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not list VPN inbounds"});return};out:=make([]map[string]any,0,len(rows));for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil{out=append(out,map[string]any{"id":numericValue(v["id"]),"name":v["remark"],"protocol":v["protocol"],"port":v["port"]})}};writeJSON(w,http.StatusOK,out)
 	})))
 	mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
