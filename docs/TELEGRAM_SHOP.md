@@ -41,7 +41,7 @@ The bot should send \`X-AMIN-BOT-TOKEN: <token>\` and \`Content-Type: applicatio
 
 ## Admin workflow
 
-1. Open AMIN PANEL and create a shop plan using \`POST /api/v1/shop/plans\` (the UI for plan/order administration is still being completed).
+1. Open AMIN PANEL and create a shop plan using \`POST /api/v1/shop/plans\`.
 2. Select an existing inbound. The inbound protocol must match the plan protocol.
 3. Set quota in bytes, duration in days, price in the smallest currency unit, and ISO-style currency code such as \`EUR\`.
 4. The bot creates an order and accepts a receipt. Admins review \`GET /api/v1/shop/orders\`.
