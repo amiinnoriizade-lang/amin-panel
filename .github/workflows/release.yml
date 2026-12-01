@@ -139,12 +139,11 @@ jobs:
           assert re.search(r"^\s*Password:\s*\S+", generated, re.M), "engine did not print a generated admin password"
           print("Engine provisioning smoke test passed: randomized credentials, private bind and API endpoint metadata verified.")
           PY
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.2'
       - name: Build standalone AMIN PANEL and assemble install bundle
         env:
-          CGO_ENABLED: 0
+          # Match the CGO-enabled toolchain used by the validation and engine builds.
+          # The native panel currently includes dependencies that must be linked with cgo.
+          CGO_ENABLED: 1
           GOOS: linux
           GOARCH: amd64
         run: |
