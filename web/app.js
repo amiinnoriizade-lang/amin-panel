@@ -438,6 +438,8 @@ function clientMode(protocol){
  if(["trojan","anytls","naive"].includes(protocol))return "password";
  if(["hysteria","hysteria2"].includes(protocol))return "auth";
  if(protocol==="shadowsocks")return "shadowsocks";
+ if(protocol==="tuic")return "idpass";
+ if(["wireguard","wg-c","amneziawg","gre","mtproto"].includes(protocol))return "email";
  return "id";
 }
 function randomToken(length=24){
@@ -466,8 +468,8 @@ function clientEditorMarkup(protocol,client={}){
  let identityName=mode==="password"?"password":mode==="auth"?"auth":"id";
  let html='<div class="form-grid">'+
  '<label class="field">نام کاربر / ایمیل<input name="email" required maxlength="128"></label>';
- if(mode!=="shadowsocks")html+='<label class="field">'+identityLabel+'<input name="'+identityName+'" required autocomplete="off"></label>';
- if(mode==="userpass"||mode==="shadowsocks"||protocol==="ssh")html+='<label class="field">رمز عبور<input name="password" required autocomplete="new-password"></label>';
+ if(mode!=="shadowsocks"&&mode!=="email")html+='<label class="field">'+identityLabel+'<input name="'+identityName+'" required autocomplete="off"></label>';
+ if(mode==="userpass"||mode==="idpass"||mode==="shadowsocks"||protocol==="ssh")html+='<label class="field">رمز عبور<input name="password" required autocomplete="new-password"></label>';
  if(mode==="shadowsocks")html+='<label class="field">روش رمزنگاری<select name="method"><option value="chacha20-ietf-poly1305">chacha20-ietf-poly1305</option><option value="aes-128-gcm">aes-128-gcm</option><option value="aes-256-gcm">aes-256-gcm</option></select></label>';
  html+='<label class="field check-field"><input name="enable" type="checkbox" checked> حساب فعال باشد</label>'+'<label class="field">سهمیه (GB؛ صفر = نامحدود)<input name="quotaGB" type="number" min="0" step="0.1"></label>'+
  '<label class="field">تاریخ انقضا<input name="expiresAt" type="datetime-local"></label>'+
@@ -483,8 +485,9 @@ function fillClientEditor(form,protocol,client={}){
  const enabled=form.elements.namedItem("enable");if(enabled)enabled.checked=client.enable!==false;
  if(mode==="password")set("password",client.password||"");
  else if(mode==="auth")set("auth",client.auth||"");
+ else if(mode==="email")set("id",client.email||"");
  else if(mode!=="shadowsocks")set("id",client.id||"");
- if(mode==="userpass"||mode==="shadowsocks"||protocol==="ssh")set("password",client.password||"");
+ if(mode==="userpass"||mode==="idpass"||mode==="shadowsocks"||protocol==="ssh")set("password",client.password||"");
  if(mode==="shadowsocks")set("method",client.method||"chacha20-ietf-poly1305");
  set("quotaGB",client.totalGB?Number(client.totalGB)/1073741824:0);
  set("expiresAt",localDateValue(client.expiryTime));
@@ -504,9 +507,10 @@ function readClientEditor(form,protocol,original={}){
  client.comment=value("comment");
  if(mode==="password")client.password=value("password");
  else if(mode==="auth")client.auth=value("auth");
+ else if(mode==="email")client.id=client.email;
  else if(mode==="shadowsocks"){client.method=value("method");client.password=value("password");}
  else client.id=value("id");
- if(mode==="userpass"||protocol==="ssh")client.password=value("password");
+ if(mode==="userpass"||mode==="idpass"||protocol==="ssh")client.password=value("password");
  return client;
 }
 function openClientEditor({inboundId,protocol,identity,raw,email}){
@@ -525,6 +529,7 @@ function openClientEditor({inboundId,protocol,identity,raw,email}){
   if(mode==="password")$("data-form").elements.password.value=randomToken(24);
   else if(mode==="auth")$("data-form").elements.auth.value=randomToken(24);
   else if(mode==="userpass"||protocol==="ssh")$("data-form").elements.password.value=randomToken(16);
+  else if(mode==="idpass"){$("data-form").elements.id.value=randomUUID();$("data-form").elements.password.value=randomToken(24)}
   if(mode==="shadowsocks")$("data-form").elements.password.value=randomToken(24);
   if(mode==="id")$("data-form").elements.id.value=["vless","vmess","wireguard","tuic"].includes(protocol)?randomUUID():"user-"+randomToken(5);
   if(mode==="userpass")$("data-form").elements.id.value="user-"+randomToken(5);
