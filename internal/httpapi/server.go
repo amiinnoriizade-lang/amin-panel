@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"math"
 	"net/url"
+	"reflect"
 	"os"
 	"strconv"
 	"strings"
@@ -652,7 +653,7 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 		if err!=nil{
 			_,liveClient,checkErr:=findSubscriptionClient(ec,inboundID,newIdentity)
 			if checkErr!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"VPN client update outcome is uncertain; reserved reseller balance was retained for reconciliation"});return}
-			applied:=liveClient!=nil&&int64(numericValue(liveClient["totalGB"]))==newQuota&&stringValue(liveClient["email"])==newEmail&&int64(numericValue(liveClient["expiryTime"]))==int64(numericValue(updatedClient["expiryTime"]))
+			applied:=liveClient!=nil;if applied{for _,key:=range []string{"id","uuid","email","enable","totalGB","expiryTime","limitIp","method","flow","password","auth"}{expected,exists:=updatedClient[key];if !exists{continue};actual,ok:=liveClient[key];if !ok||!reflect.DeepEqual(expected,actual){applied=false;break}}}
 			if !applied{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==newIdentity{v.Identity=identity;v.Email=owner.Email;v.ChargedBytes=owner.ChargedBytes;v.ConsumedBytes=owner.ConsumedBytes}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client update; reseller balance reservation was rolled back: "+err.Error()});return}
 			out,_=json.Marshal(map[string]any{"success":true,"reconciled":true})
 		}
