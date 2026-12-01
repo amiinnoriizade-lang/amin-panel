@@ -331,3 +331,27 @@ func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
 	h.ServeHTTP(publicRec, public)
 	if publicRec.Code != http.StatusNotFound { t.Fatalf("revoked subscription status=%d body=%q, want 404", publicRec.Code, publicRec.Body.String()) }
 }
+
+
+func TestResellerAccountsAreIsolatedFromAdminAPIs(t *testing.T) {
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
+	h := New()
+	setup := httptest.NewRecorder()
+	h.ServeHTTP(setup, httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader(`{"username":"admin","password":"long-enough-test-password"}`)))
+	if setup.Code != http.StatusCreated { t.Fatalf("setup status=%d body=%s", setup.Code, setup.Body.String()) }
+	adminCookie := setup.Result().Cookies()[0]
+	create := httptest.NewRequest(http.MethodPost, "/api/v1/resellers", strings.NewReader(`{"username":"sales-one","password":"reseller-long-password","enable":true,"unlimited":true,"inboundIds":[]}`))
+	create.AddCookie(adminCookie); create.Header.Set("X-AMIN-REQUEST","1")
+	created := httptest.NewRecorder(); h.ServeHTTP(created,create)
+	if created.Code != http.StatusCreated { t.Fatalf("create reseller status=%d body=%s",created.Code,created.Body.String()) }
+	if strings.Contains(created.Body.String(),"passwordHash")||strings.Contains(created.Body.String(),"Salt"){t.Fatalf("reseller secret leaked: %s",created.Body.String())}
+	login := httptest.NewRequest(http.MethodPost,"/api/v1/auth/login",strings.NewReader(`{"username":"sales-one","password":"reseller-long-password"}`))
+	logged := httptest.NewRecorder();h.ServeHTTP(logged,login)
+	if logged.Code != http.StatusOK { t.Fatalf("reseller login status=%d body=%s",logged.Code,logged.Body.String()) }
+	if !strings.Contains(logged.Body.String(),`"role":"reseller"`){t.Fatalf("reseller role missing: %s",logged.Body.String())}
+	resellerCookie := logged.Result().Cookies()[0]
+	for _,path:=range []string{"/api/v1/resellers","/api/v1/engine/clients","/api/v1/nodes"}{
+		req:=httptest.NewRequest(http.MethodGet,path,nil);req.AddCookie(resellerCookie);rec:=httptest.NewRecorder();h.ServeHTTP(rec,req)
+		if rec.Code!=http.StatusForbidden{t.Errorf("reseller access to %s status=%d body=%s; want 403",path,rec.Code,rec.Body.String())}
+	}
+}
