@@ -279,7 +279,7 @@ func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
 		case "/panel/panel/api/inbounds/list":
 			flag := "true"
 			if !enabled { flag = "false" }
-			body := `{"success":true,"msg":"","obj":[{"id":7,"protocol":"vless","settings":"{\\"clients\\":[{\\"id\\":\\"client-uuid-7\\",\\"email\\":\\"alice\\",\\"enable\\":` + flag + `}]}"}]}`
+			body := `{"success":true,"msg":"","obj":[{"id":7,"protocol":"vless","settings":"{\"clients\":[{\"id\":\"client-uuid-7\",\"email\":\"alice\",\"enable\":` + flag + `}]}"}]}`
 			_, _ = w.Write([]byte(body))
 		default:
 			http.NotFound(w, r)
