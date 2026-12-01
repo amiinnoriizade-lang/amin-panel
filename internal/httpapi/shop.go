@@ -127,16 +127,16 @@ func approveShopOrder(w http.ResponseWriter,r *http.Request,db *store.Store){
 	inLive,client,err:=findSubscriptionClient(ec,order.InboundID,order.ClientIdentity)
 	if err!=nil{failShopOrder(db,id,claimToken,err);writeJSON(w,http.StatusBadGateway,response{"error":"could not check existing VPN client: "+err.Error()});return}
 	if client==nil{
-		if _,err=ec.AddClient(order.InboundID,settingsJSON);err!=nil{failShopOrder(db,id,err);writeJSON(w,http.StatusBadGateway,response{"error":"VPN client provisioning failed: "+err.Error()});return}
+		if _,err=ec.AddClient(order.InboundID,settingsJSON);err!=nil{failShopOrder(db,id,claimToken,err);writeJSON(w,http.StatusBadGateway,response{"error":"VPN client provisioning failed: "+err.Error()});return}
 		inLive,client,err=findSubscriptionClient(ec,order.InboundID,order.ClientIdentity)
-		if err!=nil||client==nil{if err==nil{err=errors.New("VPN engine did not return the provisioned client")};failShopOrder(db,id,err);writeJSON(w,http.StatusBadGateway,response{"error":err.Error()});return}
+		if err!=nil||client==nil{if err==nil{err=errors.New("VPN engine did not return the provisioned client")};failShopOrder(db,id,claimToken,err);writeJSON(w,http.StatusBadGateway,response{"error":err.Error()});return}
 	}
-	if !subscriptionClientActive(inLive,client,time.Now()){err=errors.New("provisioned VPN client is disabled or expired");failShopOrder(db,id,err);writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
-	content,ok:=renderLiveSubscription(inLive,client,shopPublicURLHost());if !ok{err=errors.New("this protocol cannot produce a secure subscription link");failShopOrder(db,id,err);writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
+	if !subscriptionClientActive(inLive,client,time.Now()){err=errors.New("provisioned VPN client is disabled or expired");failShopOrder(db,id,claimToken,err);writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
+	content,ok:=renderLiveSubscription(inLive,client,shopPublicURLHost());if !ok{err=errors.New("this protocol cannot produce a secure subscription link");failShopOrder(db,id,claimToken,err);writeJSON(w,http.StatusConflict,response{"error":err.Error()});return}
 	token:=order.SubscriptionToken;if token==""{token=randomHex(24)}
 	sub:=store.Subscription{Token:token,Name:order.ClientName,Content:content,InboundID:order.InboundID,Identity:order.ClientIdentity,CreatedAt:time.Now().UTC()}
 	err=db.Update(func(st *store.State)error{for i:=range st.ShopOrders{o:=&st.ShopOrders[i];if o.ID!=id{return nil};if o.Status!="provisioning"||o.ProvisioningToken!=claimToken{return errors.New("order provisioning claim was superseded")};if o.SubscriptionToken==""{o.SubscriptionToken=token;st.Subscriptions=append(st.Subscriptions,sub)};o.Status="delivered";o.ProvisioningToken="";o.Error="";o.UpdatedAt=time.Now().UTC();*order=*o;return nil};return os.ErrNotExist})
-	if err!=nil{failShopOrder(db,id,err);writeJSON(w,http.StatusInternalServerError,response{"error":"client was provisioned but order finalization failed: "+err.Error()});return}
+	if err!=nil{failShopOrder(db,id,claimToken,err);writeJSON(w,http.StatusInternalServerError,response{"error":"client was provisioned but order finalization failed: "+err.Error()});return}
 	writeJSON(w,http.StatusOK,map[string]any{"status":"delivered","orderId":id,"subscriptionUrl":shopPublicURL()+"/sub/"+order.SubscriptionToken,"subscriptionPageUrl":shopPublicURL()+"/subscription/"+order.SubscriptionToken,"subscriptionToken":order.SubscriptionToken})
 }
 func shopPublicURLHost()string{u,_:=url.Parse(shopPublicURL());if u==nil{return ""};return u.Host}
