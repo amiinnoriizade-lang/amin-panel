@@ -574,22 +574,22 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 		clients,ok:=settings["clients"].([]any);if !ok||len(clients)!=1{writeJSON(w,http.StatusBadRequest,response{"error":"exactly one client must be updated"});return}
 		updatedClient,ok:=clients[0].(map[string]any);if !ok{writeJSON(w,http.StatusBadRequest,response{"error":"invalid client settings"});return}
 		newQuota,err:=quotaBytes(updatedClient["totalGB"]);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":err.Error()});return}
-		if !profile.AllowExternalProxy{delete(updatedClient,"externalProxy")}
 		newIdentity:=clientIdentity(stringValue(inbound["protocol"]),updatedClient);if newIdentity==""||strings.Contains(newIdentity,"/"){writeJSON(w,http.StatusBadRequest,response{"error":"updated client identity is invalid"});return}
 		if newIdentity!=identity{if _,duplicate:=findSubscriptionClientInRows(rows,inboundID,newIdentity);duplicate!=nil{writeJSON(w,http.StatusConflict,response{"error":"client identity already exists"});return}}
-		if profile.DaysPerGB>0{
-			if newQuota==0{writeJSON(w,http.StatusBadRequest,response{"error":"days-per-GB requires a finite quota"});return}
-			base:=time.Now().UnixMilli();oldExpiry:=int64(numericValue(client["expiryTime"]));if oldExpiry>base{base=oldExpiry}
-			deltaGB:=float64(newQuota-oldQuota)/float64(resellerledger.GBToBytes(1));deltaDays:=deltaGB*float64(profile.DaysPerGB)
-			deltaMillis:=deltaDays*float64(24*time.Hour)/float64(time.Millisecond);if math.IsNaN(deltaMillis)||math.IsInf(deltaMillis,0)||math.Abs(deltaMillis)>float64(int64(^uint64(0)>>1)-base){writeJSON(w,http.StatusBadRequest,response{"error":"quota duration is too large"});return}
-			expiry:=base+int64(deltaMillis);if expiry<time.Now().UnixMilli(){expiry=time.Now().UnixMilli()};updatedClient["expiryTime"]=expiry
-		}
-		encoded,err:=json.Marshal(settings);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"could not encode client settings"});return}
 		newEmail:=stringValue(updatedClient["email"]);if newEmail==""{newEmail=newIdentity}
 		var reservedQuote resellerledger.Quote
 		err=db.Update(func(st *store.State)error{
 			var currentProfile *store.Reseller;for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{currentProfile=&st.Resellers[i];break}}
 			if currentProfile==nil||!currentProfile.Enable{return errors.New("reseller account is disabled")}
+			if !containsInt(currentProfile.InboundIDs,inboundID){return errors.New("inbound assignment was removed; refresh and retry")}
+			if !currentProfile.AllowExternalProxy{delete(updatedClient,"externalProxy")}
+			if currentProfile.DaysPerGB>0{
+				if newQuota==0{return errors.New("days-per-GB requires a finite quota")}
+				base:=time.Now().UnixMilli();oldExpiry:=int64(numericValue(client["expiryTime"]));if oldExpiry>base{base=oldExpiry}
+				deltaGB:=float64(newQuota-oldQuota)/float64(resellerledger.GBToBytes(1));deltaDays:=deltaGB*float64(currentProfile.DaysPerGB)
+				deltaMillis:=deltaDays*float64(24*time.Hour)/float64(time.Millisecond);if math.IsNaN(deltaMillis)||math.IsInf(deltaMillis,0)||math.Abs(deltaMillis)>float64(int64(^uint64(0)>>1)-base){return errors.New("quota duration is too large")}
+				expiry:=base+int64(deltaMillis);if expiry<time.Now().UnixMilli(){expiry=time.Now().UnixMilli()};updatedClient["expiryTime"]=expiry
+			}
 			for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID!=sess.resellerID||v.InboundID!=inboundID||v.Identity!=identity{continue}
 				if v.ChargedBytes!=owner.ChargedBytes{return errors.New("client balance changed; refresh and retry")}
 				if v.ConsumedBytes>consumed{consumed=v.ConsumedBytes}
@@ -599,6 +599,7 @@ func handleResellerClientMutation(w http.ResponseWriter,r *http.Request,db *stor
 			return os.ErrNotExist
 		})
 		if err!=nil{writeJSON(w,http.StatusConflict,response{"error":"could not reserve reseller balance: "+err.Error()});return}
+		encoded,err:=json.Marshal(settings);if err!=nil{writeJSON(w,http.StatusBadRequest,response{"error":"could not encode client settings"});return}
 		out,err:=ec.UpdateClient(inboundID,identity,encoded)
 		if err!=nil{_ = db.Update(func(st *store.State)error{for i:=range st.Resellers{if st.Resellers[i].ID==sess.resellerID{st.Resellers[i].SpentBytes-=reservedQuote.DeltaBytes;if st.Resellers[i].SpentBytes<0{st.Resellers[i].SpentBytes=0}}};for i:=range st.ResellerClients{v:=&st.ResellerClients[i];if v.ResellerID==sess.resellerID&&v.InboundID==inboundID&&v.Identity==newIdentity{v.Identity=identity;v.Email=owner.Email;v.ChargedBytes=owner.ChargedBytes;v.ConsumedBytes=owner.ConsumedBytes}};return nil});writeJSON(w,http.StatusBadGateway,response{"error":"VPN engine rejected client update; reseller balance reservation was rolled back: "+err.Error()});return}
 		w.Header().Set("Content-Type","application/json; charset=utf-8");_,_=w.Write(out)
