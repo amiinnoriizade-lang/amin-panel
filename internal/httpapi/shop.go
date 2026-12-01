@@ -44,7 +44,7 @@ func registerShopRoutes(mux *http.ServeMux, db *store.Store, auth *authManager) 
 	mux.Handle("GET /api/v1/shop/plans",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){writeJSON(w,http.StatusOK,db.Snapshot().ShopPlans)})))
 	mux.Handle("POST /api/v1/shop/plans",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		var in store.ShopPlan
-		if json.NewDecoder(http.MaxBytesReader(w,r.Body,24<<10)).Decode(&in)!=nil||len(strings.TrimSpace(in.Name))<2||len(in.Name)>80||in.InboundID<=0||in.QuotaBytes<=0||in.DurationDays<=0||in.PriceMinor<0||len(in.Currency)<3||len(in.Currency)>8||in.DurationDays>36500||in.QuotaBytes>109951162777600||!shopProtocolSupported(in.Protocol){writeJSON(w,http.StatusBadRequest,response{"error":"invalid shop plan; only protocols with verified subscription link generation can be sold"});return}
+		if json.NewDecoder(http.MaxBytesReader(w,r.Body,24<<10)).Decode(&in)!=nil||len(strings.TrimSpace(in.Name))<2||len(in.Name)>80||in.InboundID<=0||in.QuotaBytes<=0||in.DurationDays<=0||in.PriceMinor<0||!validShopCurrency(in.Currency)||in.DurationDays>36500||in.QuotaBytes>109951162777600||!shopProtocolSupported(in.Protocol){writeJSON(w,http.StatusBadRequest,response{"error":"invalid shop plan; only protocols with verified subscription link generation can be sold"});return}
 		ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not verify plan inbound"});return}
 		var inbound map[string]any;for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)==nil&&int(numericValue(v["id"]))==in.InboundID{inbound=v;break}}
 		if inbound==nil||strings.ToLower(stringValue(inbound["protocol"]))!=canonicalShopProtocol(in.Protocol){writeJSON(w,http.StatusConflict,response{"error":"plan protocol does not match the selected inbound"});return};if enabled,ok:=inbound["enable"].(bool);ok&&!enabled{writeJSON(w,http.StatusConflict,response{"error":"cannot sell a plan on a disabled inbound"});return}
@@ -74,6 +74,7 @@ func shopBotAuth(next http.Handler)http.Handler{
 		next.ServeHTTP(w,r)
 	})
 }
+func validShopCurrency(value string)bool{value=strings.ToUpper(strings.TrimSpace(value));if len(value)<3||len(value)>8{return false};for _,r:=range value{if r<65||r>90{return false}};return true}
 func canonicalShopProtocol(p string)string{p=strings.ToLower(p);if p=="hysteria2"{return "hysteria"};return p}
 func shopProtocolSupported(p string)bool{switch canonicalShopProtocol(p){case "vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria","hysteria2":return true};return false}
 func shopPublicURL()string{
