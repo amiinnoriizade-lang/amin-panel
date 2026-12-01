@@ -53,30 +53,39 @@ func (c *Client) loginLocked()error{
 	return nil
 }
 type envelope struct{Success bool `json:"success"`;Msg string `json:"msg"`;Obj json.RawMessage `json:"obj"`}
-func (c *Client) request(method,path string,form url.Values)(json.RawMessage,error){
+func (c *Client) request(method,path string,form url.Values)(json.RawMessage,error){return c.requestWithHeaders(method,path,form,nil)}
+func (c *Client) requestWithHeaders(method,path string,form url.Values,headers http.Header)(json.RawMessage,error){
 	c.mu.Lock();defer c.mu.Unlock()
 	do:=func()(envelope,int,error){
-		var body io.Reader
-		if form!=nil{body=strings.NewReader(form.Encode())}
+		var body io.Reader;if form!=nil{body=strings.NewReader(form.Encode())}
 		req,err:=http.NewRequest(method,c.endpoint(path),body);if err!=nil{return envelope{},0,err}
-		req.Header.Set("X-Requested-With","XMLHttpRequest")
-		if form!=nil{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
+		req.Header.Set("X-Requested-With","XMLHttpRequest");if form!=nil{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
+		for key,values:=range headers{for _,value:=range values{req.Header.Add(key,value)}}
 		resp,err:=c.http.Do(req);if err!=nil{return envelope{},0,err};defer resp.Body.Close()
-		var out envelope
-		if resp.StatusCode==http.StatusUnauthorized||resp.StatusCode==http.StatusNotFound{return out,resp.StatusCode,nil}
-		err=json.NewDecoder(io.LimitReader(resp.Body,4<<20)).Decode(&out)
-		return out,resp.StatusCode,err
+		var out envelope;if resp.StatusCode==http.StatusUnauthorized||resp.StatusCode==http.StatusNotFound{return out,resp.StatusCode,nil}
+		err=json.NewDecoder(io.LimitReader(resp.Body,4<<20)).Decode(&out);return out,resp.StatusCode,err
 	}
-	out,status,err:=do()
-	if err!=nil{return nil,fmt.Errorf("engine API response: %w",err)}
-	if status==http.StatusUnauthorized||status==http.StatusNotFound {
-		if err=c.loginLocked();err!=nil{return nil,err}
-		out,status,err=do();if err!=nil{return nil,err}
-	}
-	if status<200||status>=300{return nil,fmt.Errorf("engine API HTTP %d",status)}
-	if !out.Success{return nil,fmt.Errorf("engine rejected operation: %s",out.Msg)}
-	return out.Obj,nil
+	out,status,err:=do();if err!=nil{return nil,fmt.Errorf("engine API response: %w",err)}
+	if status==http.StatusUnauthorized||status==http.StatusNotFound{if err=c.loginLocked();err!=nil{return nil,err};out,status,err=do();if err!=nil{return nil,err}}
+	if status<200||status>=300{return nil,fmt.Errorf("engine API HTTP %d",status)};if !out.Success{return nil,fmt.Errorf("engine rejected operation: %s",out.Msg)};return out.Obj,nil
 }
+func (c *Client) requestRaw(method,path string,headers http.Header)([]byte,error){
+	c.mu.Lock();defer c.mu.Unlock()
+	do:=func()([]byte,int,error){req,err:=http.NewRequest(method,c.endpoint(path),nil);if err!=nil{return nil,0,err};req.Header.Set("X-Requested-With","XMLHttpRequest");for key,values:=range headers{for _,value:=range values{req.Header.Add(key,value)}};resp,err:=c.http.Do(req);if err!=nil{return nil,0,err};defer resp.Body.Close();body,err:=io.ReadAll(io.LimitReader(resp.Body,8<<20));return body,resp.StatusCode,err}
+	body,status,err:=do();if err!=nil{return nil,fmt.Errorf("engine raw API response: %w",err)}
+	if status==http.StatusUnauthorized||status==http.StatusNotFound{if err=c.loginLocked();err!=nil{return nil,err};body,status,err=do();if err!=nil{return nil,err}}
+	if status<200||status>=300{return nil,fmt.Errorf("engine raw API HTTP %d: %s",status,string(body))};return body,nil
+}
+func forwardedHostHeaders(host string)http.Header{h:=http.Header{};if strings.TrimSpace(host)!=""{h.Set("X-Forwarded-Host",host);h.Set("X-Forwarded-Proto","https")};return h}
+
+func (c *Client) GetOpenVPNConfig(inboundID int,proto,host string)([]byte,error){if proto!="udp"&&proto!="tcp"{return nil,errors.New("OpenVPN transport must be udp or tcp")};return c.requestRaw(http.MethodGet,fmt.Sprintf("/panel/api/inbounds/%d/ovpn/%s",inboundID,proto),forwardedHostHeaders(host))}
+func (c *Client) getClientConfigs(inboundID int,route,email,host string)(json.RawMessage,error){path:=fmt.Sprintf("/panel/api/inbounds/%d/%s?%s",inboundID,route,url.Values{"email":{email}}.Encode());return c.requestWithHeaders(http.MethodGet,path,nil,forwardedHostHeaders(host))}
+func (c *Client) GetWGCConfigs(inboundID int,email,host string)(json.RawMessage,error){return c.getClientConfigs(inboundID,"wgc-configs",email,host)}
+func (c *Client) GetWireguardXrayConfigs(inboundID int,email,host string)(json.RawMessage,error){return c.getClientConfigs(inboundID,"wgxray-configs",email,host)}
+func (c *Client) GetAWGConfigs(inboundID int,email,host string)(json.RawMessage,error){return c.getClientConfigs(inboundID,"awg-configs",email,host)}
+func (c *Client) GetGREConfigs(inboundID int,email,host string)(json.RawMessage,error){return c.getClientConfigs(inboundID,"gre-configs",email,host)}
+func (c *Client) GetSSHConfigs(inboundID int,email,host string)(json.RawMessage,error){return c.getClientConfigs(inboundID,"ssh-configs",email,host)}
+func (c *Client) GetIKEv2RemoteID(inboundID int,host string)(json.RawMessage,error){return c.requestWithHeaders(http.MethodGet,fmt.Sprintf("/panel/api/inbounds/%d/ikev2-remote-id",inboundID),nil,forwardedHostHeaders(host))}
 func (c *Client) GenerateOpenVPNCertificates() (json.RawMessage,error) {
 	return c.request(http.MethodPost,"/panel/api/inbounds/generate-openvpn-certs",url.Values{})
 }
