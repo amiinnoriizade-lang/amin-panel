@@ -152,11 +152,13 @@ if ! grep -q '^AMIN_ENGINE_PASSWORD=.' /etc/amin-panel/engine.env 2>/dev/null; t
   ENGINE_PASSWORD="$(printf '%s\n' "$RANDOM_OUTPUT" | sed -n 's/^[[:space:]]*Password:[[:space:]]*//p' | tail -n1)"
   [[ -n "$ENGINE_PASSWORD" ]] || { echo "$RANDOM_OUTPUT" >&2; echo "Could not read generated engine password." >&2; exit 1; }
   /opt/amin-panel/engine/amin-vpn-engine setting --listenIP 127.0.0.1
-  ENGINE_INFO="$(/opt/amin-panel/engine/amin-vpn-engine info --json)"
-  ENGINE_USERNAME="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin)["username"])')"
-  ENGINE_PORT="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin)["port"])')"
-  ENGINE_PATH="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("webBasePath","/"))')"
-  ENGINE_LISTEN="$(printf '%s' "$ENGINE_INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("listenIP",""))')"
+  # Read only the fields needed for local provisioning. The full --json info
+  # command also resolves the public IP through external providers and can stall
+  # on hosts without outbound access; --get avoids that unrelated network lookup.
+  ENGINE_USERNAME="$(/opt/amin-panel/engine/amin-vpn-engine info --get username)"
+  ENGINE_PORT="$(/opt/amin-panel/engine/amin-vpn-engine info --get port)"
+  ENGINE_PATH="$(/opt/amin-panel/engine/amin-vpn-engine info --get webBasePath)"
+  ENGINE_LISTEN="$(/opt/amin-panel/engine/amin-vpn-engine info --get listenIP)"
   [[ "$ENGINE_LISTEN" == "127.0.0.1" ]] || { echo "Refusing to expose the bundled engine management API: loopback bind was not applied." >&2; exit 1; }
   [[ "$ENGINE_PATH" == /* ]] || ENGINE_PATH="/$ENGINE_PATH"
   ENGINE_BASE="http://127.0.0.1:${ENGINE_PORT}${ENGINE_PATH}"
