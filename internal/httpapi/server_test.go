@@ -270,6 +270,7 @@ func TestInboundPatchAPIUsesAuthenticatedEngineBridge(t *testing.T) {
 
 func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
 	var enabled = true
+	expired := false
 	engineServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -279,7 +280,9 @@ func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
 		case "/panel/panel/api/inbounds/list":
 			flag := "true"
 			if !enabled { flag = "false" }
-			body := `{"success":true,"msg":"","obj":[{"id":7,"protocol":"vless","settings":"{\"clients\":[{\"id\":\"client-uuid-7\",\"email\":\"alice\",\"enable\":` + flag + `}]}"}]}`
+			expiry := "0"
+			if expired { expiry = "1" }
+			body := `{"success":true,"msg":"","obj":[{"id":7,"protocol":"vless","enable":true,"settings":"{\"clients\":[{\"id\":\"client-uuid-7\",\"email\":\"alice\",\"enable\":` + flag + `,\"expiryTime\":` + expiry + `}]}"}]}`
 			_, _ = w.Write([]byte(body))
 		default:
 			http.NotFound(w, r)
@@ -312,4 +315,19 @@ func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
 	publicRec = httptest.NewRecorder()
 	h.ServeHTTP(publicRec, public)
 	if publicRec.Code != http.StatusNotFound { t.Fatalf("disabled client subscription status=%d body=%q, want 404", publicRec.Code, publicRec.Body.String()) }
+	enabled = true
+	expired = true
+	publicRec = httptest.NewRecorder()
+	h.ServeHTTP(publicRec, public)
+	if publicRec.Code != http.StatusNotFound { t.Fatalf("expired client subscription status=%d body=%q, want 404", publicRec.Code, publicRec.Body.String()) }
+	expired = false
+	revoke := httptest.NewRequest(http.MethodDelete, "/api/v1/subscriptions/"+result.Token, strings.NewReader(`{}`))
+	revoke.Header.Set("Cookie", cookie)
+	revoke.Header.Set("X-AMIN-REQUEST", "1")
+	revokeRec := httptest.NewRecorder()
+	h.ServeHTTP(revokeRec, revoke)
+	if revokeRec.Code != http.StatusOK { t.Fatalf("revoke status=%d body=%s", revokeRec.Code, revokeRec.Body.String()) }
+	publicRec = httptest.NewRecorder()
+	h.ServeHTTP(publicRec, public)
+	if publicRec.Code != http.StatusNotFound { t.Fatalf("revoked subscription status=%d body=%q, want 404", publicRec.Code, publicRec.Body.String()) }
 }
