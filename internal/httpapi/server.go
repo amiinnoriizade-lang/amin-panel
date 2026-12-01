@@ -67,7 +67,7 @@ func New() http.Handler {
 	 if resellerProfile==nil||!resellerProfile.Enable{writeJSON(w,http.StatusForbidden,response{"error":"reseller account is disabled"});return}
 	 ec,err:=engine.FromEnv();if err!=nil{writeJSON(w,http.StatusServiceUnavailable,response{"error":"VPN engine is not configured"});return};rows,err:=ec.ListInbounds();if err!=nil{writeJSON(w,http.StatusBadGateway,response{"error":"could not list VPN inbounds"});return}
 	 allowed:=map[int]bool{};for _,id:=range resellerProfile.InboundIDs{allowed[id]=true};out:=make([]map[string]any,0)
-	 for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)!=nil{continue};id:=int(numericValue(v["id"]));if !allowed[id]{continue};settings:=objectValue(v["settings"]);delete(settings,"clients");v["settings"]=settings;delete(v,"clientStats");out=append(out,v)}
+	 for _,raw:=range rows{var v map[string]any;if json.Unmarshal(raw,&v)!=nil{continue};id:=int(numericValue(v["id"]));if !allowed[id]{continue};settings:=objectValue(v["settings"]);for _,secret:=range []string{"clients","ipsecPsk","caKey","serverKey","privateKey","password","tlsCrypt"}{delete(settings,secret)};v["settings"]=settings;stream:=objectValue(v["streamSettings"]);reality:=objectValue(stream["realitySettings"]);delete(reality,"privateKey");if len(reality)>0{stream["realitySettings"]=reality};v["streamSettings"]=stream;delete(v,"clientStats");out=append(out,v)}
 	 writeJSON(w,http.StatusOK,out)
 	})))
 	mux.Handle("/api/v1/reseller/clients",auth.requireReseller(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
