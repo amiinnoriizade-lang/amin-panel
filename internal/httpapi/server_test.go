@@ -266,3 +266,50 @@ func TestInboundPatchAPIUsesAuthenticatedEngineBridge(t *testing.T) {
 	rec:=httptest.NewRecorder();h.ServeHTTP(rec,req)
 	if rec.Code!=http.StatusOK||!strings.Contains(rec.Body.String(),"updated-from-panel"){t.Fatalf("patch status=%d body=%s",rec.Code,rec.Body.String())}
 }
+
+
+func TestSubscriptionRequiresAndTracksLiveEngineClient(t *testing.T) {
+	var enabled = true
+	engineServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/panel/login":
+			http.SetCookie(w, &http.Cookie{Name: "vpn-ui", Value: "session", Path: "/panel"})
+			_, _ = w.Write([]byte(`{"success":true,"msg":""}`))
+		case "/panel/panel/api/inbounds/list":
+			flag := "true"
+			if !enabled { flag = "false" }
+			body := `{"success":true,"msg":"","obj":[{"id":7,"protocol":"vless","settings":"{\\"clients\\":[{\\"id\\":\\"client-uuid-7\\",\\"email\\":\\"alice\\",\\"enable\\":` + flag + `}]}"}]}`
+			_, _ = w.Write([]byte(body))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer engineServer.Close()
+	t.Setenv("AMIN_PANEL_DATA", t.TempDir()+"/state.json")
+	t.Setenv("AMIN_ENGINE_BASE_URL", engineServer.URL+"/panel")
+	t.Setenv("AMIN_ENGINE_USERNAME", "admin")
+	t.Setenv("AMIN_ENGINE_PASSWORD", "engine-secret")
+	h := New()
+	setup := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader(`{"username":"admin","password":"long-enough-test-password"}`))
+	setupRec := httptest.NewRecorder()
+	h.ServeHTTP(setupRec, setup)
+	if setupRec.Code != http.StatusCreated { t.Fatalf("setup status=%d body=%s", setupRec.Code, setupRec.Body.String()) }
+	cookie := "amin_session="+setupRec.Result().Cookies()[0].Value
+	create := httptest.NewRequest(http.MethodPost, "/api/v1/subscriptions", strings.NewReader(`{"name":"alice","content":"dmxlc3M6Ly9jbGllbnQ=","inboundId":7,"identity":"client-uuid-7"}`))
+	create.Header.Set("Cookie", cookie)
+	create.Header.Set("X-AMIN-REQUEST", "1")
+	created := httptest.NewRecorder()
+	h.ServeHTTP(created, create)
+	if created.Code != http.StatusCreated { t.Fatalf("create status=%d body=%s", created.Code, created.Body.String()) }
+	var result struct { Token string `json:"token"` }
+	if err := json.Unmarshal(created.Body.Bytes(), &result); err != nil || len(result.Token) != 48 { t.Fatalf("invalid create response: %s (%v)", created.Body.String(), err) }
+	public := httptest.NewRequest(http.MethodGet, "/sub/"+result.Token, nil)
+	publicRec := httptest.NewRecorder()
+	h.ServeHTTP(publicRec, public)
+	if publicRec.Code != http.StatusOK || publicRec.Body.String() != "dmxlc3M6Ly9jbGllbnQ=" { t.Fatalf("live subscription status=%d body=%q", publicRec.Code, publicRec.Body.String()) }
+	enabled = false
+	publicRec = httptest.NewRecorder()
+	h.ServeHTTP(publicRec, public)
+	if publicRec.Code != http.StatusNotFound { t.Fatalf("disabled client subscription status=%d body=%q, want 404", publicRec.Code, publicRec.Body.String()) }
+}
