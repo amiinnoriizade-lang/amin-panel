@@ -47,7 +47,11 @@ func New() http.Handler {
 	 w.Header().Set("Content-Type","text/plain; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff")
 	 _,_=w.Write([]byte(content))
 	})
-	mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+	mux.HandleFunc("GET /api/v1/auth/status",auth.status)
+	mux.HandleFunc("POST /api/v1/auth/setup",auth.setup)
+	mux.HandleFunc("POST /api/v1/auth/login",auth.login)
+	mux.HandleFunc("POST /api/v1/auth/logout",auth.logout)
+		mux.Handle("/api/v1/subscriptions",auth.require(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 	 switch r.Method{
 	 case http.MethodGet:
 	  rows:=make([]map[string]any,0);for _,sub:=range db.Snapshot().Subscriptions{rows=append(rows,map[string]any{"token":sub.Token,"name":sub.Name,"inboundId":sub.InboundID,"createdAt":sub.CreatedAt})};writeJSON(w,http.StatusOK,rows)
