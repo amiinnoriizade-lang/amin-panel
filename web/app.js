@@ -724,8 +724,8 @@ function renderProtocols(){
  const xray=new Set(["vless","vmess","trojan","shadowsocks","anytls","tuic","hysteria","hysteria2","naive","wireguard"]);
  const integrated=new Set(["l2tp","l2tp-raw","openvpn","openconnect","pptp","sstp","ikev2","wg-c","amneziawg","gre","mtproto","ssh"]);
  const groups=[
-  {title:"Xray Core · پروتکل‌های مبتنی بر هسته",note:"این پروتکل‌ها از مسیر API موتور Xray ساخته و مدیریت می‌شوند. اتصال واقعی هر ترکیب انتقال و امنیت باید روی سرور آزموده شود.",items:protocolList.filter(([id])=>xray.has(id)),state:"API موتور متصل · آزمون اتصال نهایی لازم"},
-  {title:"سرویس‌های VPN و تونل یکپارچه AminUI",note:"کد موتور مرجع برای این سرویس‌ها شامل چرخه اینباند و مدیریت حساب است؛ وضعیت نصب daemon، فایروال و اتصال واقعی باید در سرور تأیید شود.",items:protocolList.filter(([id])=>integrated.has(id)),state:"آداپتور در موتور موجود · تست سرور لازم"},
+  {title:"Xray Core · پروتکل‌های مبتنی بر هسته",note:"این پروتکل‌ها از مسیر API موتور Xray ساخته و مدیریت می‌شوند. اتصال واقعی هر ترکیب انتقال و امنیت باید روی سرور آزموده شود.",items:protocolList.filter(([id])=>xray.has(id)),state:"مسیر ایجاد در API موجود · اتصال واقعی هنوز باید آزموده شود"},
+  {title:"سرویس‌های VPN و تونل یکپارچه AminUI",note:"کد موتور مرجع برای این سرویس‌ها شامل چرخه اینباند و مدیریت حساب است؛ وضعیت نصب daemon، فایروال و اتصال واقعی باید در سرور تأیید شود.",items:protocolList.filter(([id])=>integrated.has(id)),state:"سرویس در کد موتور موجود · نصب daemon و اتصال واقعی باید آزموده شود"},
   {title:"پروتکل‌های نیازمند بررسی جداگانه",note:"تا زمان تأیید مسیر اجرایی و چرخه ساخت/حذف، این موارد به‌عنوان قابلیت فعال معرفی نمی‌شوند.",items:protocolList.filter(([id])=>!xray.has(id)&&!integrated.has(id)),state:"نیازمند تأیید پیاده‌سازی"}
  ];
  groups.forEach((group,index)=>{
