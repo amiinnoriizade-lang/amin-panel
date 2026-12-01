@@ -66,12 +66,12 @@ func New() http.Handler {
 	  if inbound==nil||client==nil||!subscriptionClientActive(inbound,client,time.Now()){http.NotFound(w,r);return}
 	  protocol=stringValue(inbound["protocol"]);up,down:=subscriptionUsage(inbound,client);used:=up+down;quota:=numericValue(client["totalGB"]);usedText=humanBytes(used);if quota>0{quotaText=humanBytes(quota);hasUsage=true;usagePercent=int(math.Min(100,math.Max(0,used/quota*100)))};if expiry:=int64(numericValue(client["expiryTime"]));expiry>0{expiryText=time.UnixMilli(expiry).Format("2006-01-02 15:04")}
 	  host:=subscriptionRequestHost(r)
-	  if live,ok:=renderLiveSubscription(inbound,client,host);ok{config=live;qrText=host} else if native,nativeErr:=renderNativeSubscription(ec,inbound,client,sub.InboundID,sub.Identity,host);nativeErr==nil{config=native.Content;details=native.Details;filename=native.Filename;qrText=native.QRText}
+	  if live,ok:=renderLiveSubscription(inbound,client,host);ok{config=live;qrText=""} else if native,nativeErr:=renderNativeSubscription(ec,inbound,client,sub.InboundID,sub.Identity,host);nativeErr==nil{config=native.Content;details=native.Details;filename=native.Filename;qrText=native.QRText}
 	  else if isNativeSubscriptionProtocol(protocol){http.Error(w,"صفحه اشتراک موقتاً قابل تولید نیست",http.StatusServiceUnavailable);return}
 	  else if decoded,e:=base64.StdEncoding.DecodeString(config);e==nil{config=string(decoded)}
 	 }else if decoded,e:=base64.StdEncoding.DecodeString(config);e==nil{config=string(decoded)}
 	 baseURL:=shopPublicURL();if baseURL==""{scheme:="https";if r.TLS==nil&&!strings.EqualFold(r.Header.Get("X-Forwarded-Proto"),"https"){scheme="http"};baseURL=scheme+"://"+r.Host};subscriptionURL:=strings.TrimRight(baseURL,"/")+"/sub/"+token;pageURL:=strings.TrimRight(baseURL,"/")+"/subscription/"+token
-	 if qrText==""{if filename=="amin-client.ovpn"{qrText=subscriptionURL}else{qrText=pageURL}}
+	 if qrText==""{if filename=="amin-client.ovpn"||!isNativeSubscriptionProtocol(protocol){qrText=subscriptionURL}else{qrText=pageURL}}
 	 data:=struct{Name,Status,Protocol,Usage,Quota,Expiry,URL,PageURL,Config,QRText,Details,Filename string;UsagePercent int;HasUsage bool}{sub.Name,status,strings.ToUpper(protocol),usedText,quotaText,expiryText,subscriptionURL,pageURL,config,qrText,details,filename,usagePercent,hasUsage}
 	 page:=template.Must(template.New("subscription").Parse(subscriptionPageHTML));w.Header().Set("Content-Type","text/html; charset=utf-8");w.Header().Set("Cache-Control","no-store, private, max-age=0");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'");if err:=page.Execute(w,data);err!=nil{return}
 	})
